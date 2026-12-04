@@ -1,0 +1,14 @@
+{
+  "format": "buffeffects.effects",
+  "format_version": "1.0",
+  "mod": { "id": "Acme:Potions", "name": "Acme Potions", "version": "1.0.0" },
+  "effects": [
+    {
+      "id": "swiftness",
+      "name": "Swiftness",
+      "duration": { "seconds": 60 },
+      "parts": [ { "type": "speed", "multiplier": 1.2 } ],
+      "bindings": { "hytale": {} }
+    }
+  ]
+}

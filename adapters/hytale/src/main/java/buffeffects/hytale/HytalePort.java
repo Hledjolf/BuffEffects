@@ -34,6 +34,8 @@ import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
 import com.hypixel.hytale.server.core.modules.time.WorldTimeResource;
 import com.hypixel.hytale.server.core.permissions.PermissionsModule;
+import com.hypixel.hytale.server.core.Constants;
+import com.hypixel.hytale.server.core.modules.singleplayer.SingleplayerModule;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
@@ -254,10 +256,15 @@ final class HytalePort implements GamePort {
 
     // -------------------------------------------------------------------------------------- permissions
 
+    /**
+     * Operators hold every node; so do the console and a singleplayer world's owner, as the game's own admin
+     * commands allow (commands-settings.md section 1; CS-033).
+     */
     public boolean hasPermission(String personId, String node) {
         try {
             UUID u = UUID.fromString(personId);
             if (u.equals(ConsoleSender.INSTANCE.getUuid())) return true;
+            if (Constants.SINGLEPLAYER && SingleplayerModule.isOwner(u)) return true;
             return PermissionsModule.get().hasPermission(u, node);
         } catch (IllegalArgumentException e) {
             return false;
@@ -496,7 +503,7 @@ final class HytalePort implements GamePort {
     static int[] lightOf(EffectDef def) {
         for (Part p : def.partsOn("hytale")) {
             if (!p.type().equals("light")) continue;
-            int radius = (int) Math.round(Math.max(1, Math.min(15, p.num("radius", 8))));
+            int radius = (int) Math.round(Math.max(0, Math.min(15, p.num("radius", 8))));
             int[] c = lightColour(p.str("color"));
             return new int[] {radius, c[0], c[1], c[2]};
         }

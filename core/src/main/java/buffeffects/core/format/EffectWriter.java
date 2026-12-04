@@ -44,6 +44,7 @@ public final class EffectWriter {
         for (Binding b : d.bindings().values()) bs.put(b.game(), binding(b));
         m.put("bindings", bs);
         if (d.endsWhen() != null) m.put("ends_when", d.endsWhen());
+        if (!d.endsOn().isEmpty()) m.put("ends_on", new ArrayList<>(d.endsOn()));
         if (!d.immuneIf().isEmpty()) {
             List<Object> refs = new ArrayList<>();
             for (String r : d.immuneIf()) refs.add(r.startsWith(d.mod() + "/") ? r.substring(d.mod().length() + 1) : r);

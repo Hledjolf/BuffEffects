@@ -588,6 +588,7 @@ public final class WindowModel {
         field(v, Field.of("Callers' strength, max", Kind.NUMBER, "caller_may_set", "strength", "max"), problems);
         section(v, "Ending, immunity and cures");
         field(v, Field.of("Ends when", Kind.JSON, "ends_when").hint("A condition as JSON: {\"type\": \"hytale.in_fluid\", \"fluid\": \"water\"}"), problems);
+        field(v, Field.of("Ends on", Kind.LIST, "ends_on").hint("attack, damaged: the bearer's attack (even a miss), or any damage, ends it at once"), problems);
         field(v, Field.of("Immune if carrying", Kind.LIST, "immune_if").pick(GameProfile.Kind.EFFECT).hint("Effect ids, comma-separated"), problems);
         field(v, Field.of("Cure tags", Kind.LIST, "cure_tags").hint("Comma-separated"), problems);
         section(v, "Parts");
@@ -729,7 +730,7 @@ public final class WindowModel {
             case "disable_actions" -> f.add(p(index, "Actions", Kind.LIST, "actions").hint(String.join(", ", Vocabulary.ACTIONS)));
             case "light" -> {
                 f.add(p(index, "Colour", Kind.TEXT, "color").hint("#RRGGBB"));
-                f.add(p(index, "Radius", Kind.NUMBER, "radius").hint("Blocks, 1 to 15; the brightest light on a bearer wins"));
+                f.add(p(index, "Radius", Kind.NUMBER, "radius").hint("Blocks, 0 to 15 (most vanilla lights are 0: the colour carries the reach); the brightest light on a bearer wins"));
             }
             case "message" -> {
                 f.add(p(index, "When", Kind.CHOICE, "when").asStructural().choices(entries("apply", "refresh", "expire", "cure", "remove", "death", "every")));

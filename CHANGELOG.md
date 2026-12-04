@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 1.0.2 (2026-12-04), Hytale 0.7.7
+
+- Fixed: an effect that ends by a condition (such as a holiday's spirit, which ends when the holiday does) could be refused the next time it was applied, until the server restarted. The condition is now checked afresh when the effect is applied.
+- The owner of a singleplayer world counts as an operator for every /bfx command and the effects window, as with the game's own admin commands.
+- A light part's radius may be 0, as almost every light in the game is: the colour carries the reach. A torch is #ba9 at radius 0.
+- New in the effect format (1.1): "ends_on". An effect can end the moment its bearer attacks (["attack"]: a swing, a shot, a throw, a punch or a damaging ability such as a weapon's signature move, even one that misses; the attack itself goes ahead) or is hurt (["damaged"]). An intangible effect that ends on attack lets its bearer attack, so a ghost's first strike ends the ghost and lands. Mining, eating, blocking, abilities that deal no damage, and a signature move without the energy for it don't count as attacks. Older BuffEffects versions ignore the field, with a warning.
+- The API is 1.1: the "ends_on" removal reason, and ApplyOptions.withWorldClock.
+- The effect format and the API are published for mod authors in the source repository's format/ folder: every field, a JSON Schema, a minimal and a complete example, and API.md with code examples.
+
 ## 1.0.1 (2026-11-17), Hytale 0.7.7
 
 - Fixed: a light part lit everything around the bearer to full brightness. Its colour now uses the game's own light scale (16 steps per channel), so a light reads like a torch. A colour may also be written as #RGB. For a torch-like glow use #ba9, the game's torch; brighter colours give a stronger, wider light.

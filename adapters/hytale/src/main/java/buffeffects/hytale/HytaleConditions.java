@@ -97,6 +97,59 @@ final class HytaleConditions implements Conditions {
         return nativeAnswer(json, bearerId);
     }
 
+    /**
+     * At apply, asked afresh (effects.md section 8; CS-033: a cached TRUE refused Christmas Spirit the next
+     * Christmas). On the bearer's world thread, the condition is evaluated now. Off it, nothing waits on a
+     * world, so a library condition answers UNKNOWN (the apply goes ahead, and the 5 s check ends it if it
+     * holds), and a native one keeps its answer from this tick's refresh: the game's own state, read every tick.
+     */
+    @Override
+    public Tri evaluateAtApply(Object condition, String bearerId, String casterId) {
+        HytalePort.Tracked t = port.targets.get(bearerId);
+        World w = port.worldOf(t);
+        boolean onThread = w != null && w.isAlive() && w.isInThread();
+        String json = nativeJson(condition);
+        if (json != null) {
+            Tri cached = nativeAnswer(json, bearerId);
+            if (!onThread) return cached;
+            String key = bearerId + "|" + json;
+            Condition c = asked.get(key);
+            Ref<EntityStore> ref = port.refOf(w, t);
+            if (c == null || ref == null) return Tri.UNKNOWN;
+            Store<EntityStore> store = w.getEntityStore().getStore();
+            try {
+                boolean b = c.eval(store, ref, now(store));
+                answers.put(key, b);
+                return b ? Tri.TRUE : Tri.FALSE;
+            } catch (RuntimeException x) {
+                answers.remove(key);
+                return Tri.UNKNOWN;
+            }
+        }
+        LibraryBridge b = library;
+        if (b == null || condition == null) return Tri.UNKNOWN;
+        String text = Json.write(condition, false);
+        String key = bearerId + "|" + casterId + "|" + text;
+        libraryAsked.putIfAbsent(key, new String[] {bearerId, casterId, text});
+        if (!onThread) return Tri.UNKNOWN;
+        try {
+            Tri answer = b.evaluate(text, bearerId, casterId);
+            libraryAnswers.put(key, answer);
+            return answer;
+        } catch (RuntimeException x) {
+            libraryAnswers.remove(key);
+            return Tri.UNKNOWN;
+        }
+    }
+
+    private static Instant now(Store<EntityStore> store) {
+        try {
+            return store.getResource(TimeResource.getResourceType()).getNow();
+        } catch (RuntimeException e) {
+            return Instant.now();
+        }
+    }
+
     /** A native condition, as the game's JSON, for one bearer: the cached answer (asked the first time). */
     private Tri nativeAnswer(String json, String bearerId) {
         String key = bearerId + "|" + json;
@@ -147,16 +200,17 @@ final class HytaleConditions implements Conditions {
                 for (String json : pr) nativeAnswer(json, t.getKey());
             }
         }
-        Instant now;
-        try {
-            now = store.getResource(TimeResource.getResourceType()).getNow();
-        } catch (RuntimeException e) {
-            now = Instant.now();
-        }
+        Instant now = now(store);
+        // A bearer that isn't tracked, or isn't loaded, keeps no answer: nothing may read it stale later (CS-033).
+        // One tracked in another world is that world's to refresh.
         for (Map.Entry<String, Condition> e : asked.entrySet()) {
             String target = e.getKey().substring(0, e.getKey().indexOf('|'));
             HytalePort.Tracked t = port.targets.get(target);
-            if (t == null || !HytalePort.worldUuid(w).equals(t.world)) continue;
+            if (t == null || (!t.loaded && HytalePort.worldUuid(w).equals(t.world))) {
+                answers.remove(e.getKey());
+                continue;
+            }
+            if (!HytalePort.worldUuid(w).equals(t.world)) continue;
             Ref<EntityStore> ref = port.refOf(w, t);
             if (ref == null) {
                 answers.remove(e.getKey());
@@ -172,7 +226,11 @@ final class HytaleConditions implements Conditions {
         if (b == null) return;
         for (Map.Entry<String, String[]> e : libraryAsked.entrySet()) {
             HytalePort.Tracked t = port.targets.get(e.getValue()[0]);
-            if (t == null || !HytalePort.worldUuid(w).equals(t.world)) continue;
+            if (t == null || (!t.loaded && HytalePort.worldUuid(w).equals(t.world))) {
+                libraryAnswers.remove(e.getKey());
+                continue;
+            }
+            if (!HytalePort.worldUuid(w).equals(t.world)) continue;
             try {
                 libraryAnswers.put(e.getKey(), b.evaluate(e.getValue()[2], e.getValue()[0], e.getValue()[1]));
             } catch (RuntimeException x) {

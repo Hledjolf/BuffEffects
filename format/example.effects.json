@@ -1,0 +1,101 @@
+{
+  "format": "buffeffects.effects",
+  "format_version": "1.0",
+  "mod": { "id": "Acme:Halloween", "name": "Acme Halloween", "version": "1.0.0" },
+  "effects": [
+    {
+      "id": "spooked",
+      "name": "Spooked",
+      "description": "Something is watching you. You move a little slower.",
+      "harmful": true,
+      "category": "Halloween",
+      "tags": ["halloween", "trick"],
+      "cure_tags": ["halloween"],
+      "duration": { "seconds": 30 },
+      "reapply": "refresh",
+      "parts": [
+        { "type": "speed", "multiplier": 0.8 },
+        { "type": "message", "when": "apply", "to": "self", "text": "A chill runs down your spine." }
+      ],
+      "bindings": { "hytale": {} }
+    },
+    {
+      "id": "haunted",
+      "name": "Haunted",
+      "description": "A restless spirit follows you around for a while.",
+      "harmful": true,
+      "category": "Halloween",
+      "tags": ["halloween", "trick"],
+      "cure_tags": ["halloween"],
+      "duration": { "seconds": 120 },
+      "reapply": "refresh",
+      "parts": [
+        { "type": "message", "when": "every", "every": 20, "to": "self",
+          "pick": ["A cold breath on your neck.", "Whispers, just out of hearing.", "Something taps your shoulder.", "Your torch flickers, though there's no wind."] },
+        { "type": "message", "when": "expire", "to": "self", "text": "The spirit loses interest in you." }
+      ],
+      "bindings": { "hytale": {} }
+    },
+    {
+      "id": "ghostified",
+      "name": "Ghostified",
+      "description": "You float, see-through, and pass through creatures. You can't attack while you're a ghost.",
+      "harmful": true,
+      "category": "Halloween",
+      "tags": ["halloween", "trick"],
+      "cure_tags": ["halloween"],
+      "duration": { "seconds": 180 },
+      "reapply": "refresh",
+      "caller_may_set": { "duration": { "min": 30, "max": 300 } },
+      "ends_when": { "type": "in_fluid", "fluid": ["core:water"] },
+      "parts": [
+        { "type": "intangible" },
+        { "type": "lock_movement", "jump": true },
+        { "type": "message", "when": "apply", "to": "self", "text": "You feel lighter than air." },
+        { "type": "message", "when": "apply", "to": "nearby", "radius": 16, "text": "{name} fades into a pale ghost." },
+        { "type": "message", "when": "expire", "to": "self", "text": "Your feet find the ground again." },
+        { "type": "message", "when": "remove", "to": "self", "text": "The ghostliness leaves you." },
+        { "type": "message", "when": "cure", "to": "self", "text": "You're solid again." }
+      ],
+      "bindings": {
+        "hytale": {
+          "look": {
+            "while_active": { "tint_top": "#6FC4FF", "tint_bottom": "#BFE6FF", "see_through": 0.9, "animation": "FlyIdle" }
+          }
+        }
+      }
+    },
+    {
+      "id": "candlelight",
+      "name": "Candlelight",
+      "description": "A warm glow follows you until dawn.",
+      "category": "Halloween",
+      "tags": ["halloween", "treat"],
+      "duration": { "seconds": 1200, "world": "dawn" },
+      "reapply": "refresh",
+      "parts": [
+        { "type": "light", "color": "#BA9", "radius": 0 },
+        { "type": "message", "when": "apply", "to": "self", "text": "A small, warm light settles around you." }
+      ],
+      "bindings": { "hytale": {} }
+    },
+    {
+      "id": "sugar_rush",
+      "name": "Sugar Rush",
+      "description": "Too much candy. Faster, and a little tougher, for a short while.",
+      "category": "Halloween",
+      "tags": ["halloween", "treat"],
+      "duration": { "seconds": 60 },
+      "reapply": "stack",
+      "stacking": { "category": "sugar", "max_stacks": 3, "names": ["Sugar Rush", "Sugar High", "Sugar Overload"] },
+      "caller_may_set": { "duration": { "min": 30, "max": 120 }, "strength": { "min": 0.5, "max": 1 } },
+      "on_death": "clear",
+      "parts": [
+        { "type": "speed", "multiplier": 1.1 },
+        { "type": "stat", "stat": "health", "op": "add", "amount": 5 },
+        { "type": "message", "when": "apply", "to": "self", "sense": "taste", "text": "Caramel, chocolate, and far too much sugar." }
+      ],
+      "bindings": { "hytale": {} }
+    }
+  ]
+}

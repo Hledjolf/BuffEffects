@@ -22,6 +22,14 @@ public interface GameProfile {
     /** Neutral cause names the adapter adds, such as {@code shadow} once it's registered (P12). */
     Set<String> extraCauses();
 
+    /**
+     * Whether the adapter sees this {@code ends_on} event of a bearer ({@link Vocabulary#ENDS_ON}). An effect
+     * naming one it can't see is refused here ({@code unsupported_part}, effects.md 1.1 section 8).
+     */
+    default boolean seesEvent(String event) {
+        return true;
+    }
+
     /** What a game id names. */
     enum Kind { STAT, CAUSE, EFFECT, ICON, PARTICLE, MODEL_VFX, SCREEN_EFFECT, ANIMATION, SOUND, MODEL }
 

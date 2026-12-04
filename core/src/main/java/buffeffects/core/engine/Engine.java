@@ -44,7 +44,7 @@ import java.util.function.Consumer;
  * {@link GamePort}. Plain and single-locked: every public method is synchronized.
  */
 public final class Engine {
-    public static final String API_VERSION = "1.0";
+    public static final String API_VERSION = "1.1";
     /** How often native {@code ends_when} conditions are checked (wall ticks), and the rest (run time). */
     static final long CONDITION_MS = 250;
     static final long LIBRARY_CONDITION_MS = 5_000;
@@ -166,7 +166,7 @@ public final class Engine {
             Binding b = new Binding(port.game(), null, Map.of(), Map.of(), Map.of(), null, List.of(id), List.of(), null);
             return new EffectDef(port.game(), id, id, null, n != null && n.harmful(), null, List.of(), d,
                     n == null ? EffectDef.Reapply.REFRESH : n.reapply(), null, 1, List.of(), List.of(), Map.of(port.game(), b), null,
-                    List.of(), List.of(), EffectDef.OnDeath.CLEAR, new EffectDef.Bounds(min, 86_400), new EffectDef.Bounds(1, 1),
+                    List.of(), List.of(), List.of(), EffectDef.OnDeath.CLEAR, new EffectDef.Bounds(min, 86_400), new EffectDef.Bounds(1, 1),
                     null, "buffeffects.apply." + port.game() + "." + id.toLowerCase());
         });
     }
@@ -295,7 +295,7 @@ public final class Engine {
         }
         if (target != null) {
             Object cond = endsWhen(def);
-            if (cond != null && conditions.evaluate(cond, target, o.actor()) == Conditions.Tri.TRUE) {
+            if (cond != null && conditions.evaluateAtApply(cond, target, o.actor()) == Conditions.Tri.TRUE) {
                 return ApplyResult.refused("ends_when_true", ref + "'s ends_when is already true for the target");
             }
         }
@@ -625,6 +625,11 @@ public final class Engine {
     // ----------------------------------------------------------------------------------------- removal
 
     private void removeApp(Application a, String reason, boolean playOnRemove) {
+        removeApp(a, reason, playOnRemove, null);
+    }
+
+    /** {@code note}, when set, is logged after the reason: the event for {@code ends_on}. */
+    private void removeApp(Application a, String reason, boolean playOnRemove, String note) {
         List<Application> apps = byTarget.get(a.target);
         if (apps == null || !apps.remove(a)) return;
         if (apps.isEmpty()) byTarget.remove(a.target);
@@ -646,7 +651,7 @@ public final class Engine {
             boolean generic = !d.duration().isInstant() && !isNative(a.effect) && !silentCosmetic(a.effect, d);
             messages.moment(a, d, when, appsOf(a.target, a.effect).size() + 1, settings, conditions, random, generic);
         }
-        log.accept("removed " + a.id + " " + a.effect + " from " + a.target + ": " + reason + " (applied by " + a.caller
+        log.accept("removed " + a.id + " " + a.effect + " from " + a.target + ": " + reason + (note != null ? " (" + note + ")" : "") + " (applied by " + a.caller
                 + (a.sourceId != null ? ", source_id=" + a.sourceId : "") + ")");
         emit(null, new BfxEvent(BfxEvent.Type.REMOVED, snapshot(a), reason, a.effect, a.target));
     }
@@ -876,10 +881,37 @@ public final class Engine {
     }
 
     /**
-     * The target took damage: {@code regen} parts with {@code breaks_on_hit} stop. An effect that's only
-     * such regeneration ends (reason {@code interrupted}); otherwise just those parts stop.
+     * The bearer did something an effect's {@code ends_on} may name ({@code attack}, {@code damaged}; effects.md
+     * 1.1 section 8): each such effect on it ends at once, reason {@code ends_on}, with its {@code remove} message.
+     * Called by the adapter on the world thread, before the action resolves.
+     */
+    public synchronized void onBearerEvent(String target, String event) {
+        List<Application> apps = byTarget.get(target);
+        if (apps == null) return;
+        for (Application a : new ArrayList<>(apps)) {
+            EffectDef d = defOf(a.effect);
+            if (d != null && d.endsOn().contains(event)) removeApp(a, "ends_on", true, event);
+        }
+    }
+
+    /** Whether an effect on this target ends on {@code event}: lets the adapter skip the call. */
+    public synchronized boolean endsOn(String target, String event) {
+        List<Application> apps = byTarget.get(target);
+        if (apps == null) return false;
+        for (Application a : apps) {
+            EffectDef d = defOf(a.effect);
+            if (d != null && d.endsOn().contains(event)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The target took damage: effects with {@code "ends_on": ["damaged"]} end (reason {@code ends_on}), and
+     * {@code regen} parts with {@code breaks_on_hit} stop. An effect that's only such regeneration ends
+     * (reason {@code interrupted}); otherwise just those parts stop.
      */
     public synchronized void onDamaged(String target) {
+        onBearerEvent(target, "damaged");
         for (Application a : new ArrayList<>(byTarget.getOrDefault(target, List.of()))) {
             if (!a.shown || a.categoryDormant) continue;
             EffectDef d = defOf(a.effect);

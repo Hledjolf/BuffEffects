@@ -3,13 +3,13 @@ package buffeffects.api;
 import java.util.List;
 
 /**
- * BuffEffects' API (contract {@code buffeffects.api}, draft 0.1; meaning in design/specs/api.md, the Java
- * spelling in docs/api-java.md). An instance is bound to one caller: get it with
+ * BuffEffects' API (contract {@code buffeffects.api}, documented for mod authors in
+ * format/API.md). An instance is bound to one caller: get it with
  * {@link BuffEffectsApi#forCaller(String)}, so BuffEffects knows who called without an option.
  * Every method is safe from any thread.
  */
 public interface BuffEffects {
-    /** The contract version, {@code "0.1"} while it's a draft. */
+    /** The contract version, such as {@code "1.1"}. */
     String apiVersion();
 
     /** The caller this instance is bound to. */

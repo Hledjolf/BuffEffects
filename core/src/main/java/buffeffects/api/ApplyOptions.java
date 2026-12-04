@@ -56,6 +56,11 @@ public record ApplyOptions(Double durationSeconds, Boolean infinite, Double stre
         return new ApplyOptions(durationSeconds, infinite, strength, sourceId, actor, person, suppressOnApply, worldClock, messages);
     }
 
+    /** An in-game clock point ({@code dawn}...) to end at instead of the effect's own, if it allows one. */
+    public ApplyOptions withWorldClock(String point) {
+        return new ApplyOptions(durationSeconds, infinite, strength, sourceId, actor, asPerson, suppressOnApply, point, messages);
+    }
+
     public ApplyOptions suppressingOnApply() {
         return new ApplyOptions(durationSeconds, infinite, strength, sourceId, actor, asPerson, true, worldClock, messages);
     }

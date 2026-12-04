@@ -7,12 +7,13 @@ import java.util.Map;
 /**
  * One loaded effect definition (effects.md section 3), with its ids qualified: {@code fullId} is
  * {@code <mod id>/<id>}. References in {@code immuneIf} are qualified too ({@code <mod id>/<id>} for an
- * ecosystem effect, {@code <game>:<id>} for a game's own).
+ * ecosystem effect, {@code <game>:<id>} for a game's own). {@code endsOn} is the bearer's events that end it
+ * ({@code attack}, {@code damaged}; format 1.1), empty for none.
  */
 public record EffectDef(
         String mod, String id, String name, String description, boolean harmful, String category,
         List<String> tags, DurationSpec duration, Reapply reapply, String stackingCategory, int maxStacks, List<String> stackNames,
-        List<Part> parts, Map<String, Binding> bindings, Object endsWhen, List<String> immuneIf,
+        List<Part> parts, Map<String, Binding> bindings, Object endsWhen, List<String> endsOn, List<String> immuneIf,
         List<String> cureTags, OnDeath onDeath, Bounds durationBounds, Bounds strengthBounds,
         Double declaredPower, String permission) {
 
@@ -32,6 +33,7 @@ public record EffectDef(
         stackNames = stackNames == null ? List.of() : List.copyOf(stackNames);
         parts = List.copyOf(parts);
         bindings = Map.copyOf(bindings);
+        endsOn = endsOn == null ? List.of() : List.copyOf(endsOn);
         immuneIf = List.copyOf(immuneIf);
         cureTags = List.copyOf(cureTags);
     }

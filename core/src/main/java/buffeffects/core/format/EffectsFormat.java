@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public final class EffectsFormat {
     public static final String FORMAT_ID = "buffeffects.effects";
     public static final int MAJOR = 1;
-    public static final int MINOR = 0;
+    public static final int MINOR = 1;
 
     static final Pattern ID = Pattern.compile("[a-z0-9_.-]+");
     static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
@@ -136,7 +136,7 @@ public final class EffectsFormat {
         }
         Map<?, ?> e = (Map<?, ?>) raw;
         c.allowed(e, ptr, Set.of("id", "name", "description", "harmful", "category", "tags", "duration", "reapply",
-                "stacking", "parts", "bindings", "ends_when", "immune_if", "cure_tags", "on_death", "caller_may_set",
+                "stacking", "parts", "bindings", "ends_when", "ends_on", "immune_if", "cure_tags", "on_death", "caller_may_set",
                 "power", "permission"));
         if (id == null || !ID.matcher(id).matches()) c.invalid(ptr + "/id", "id is required: lower-case letters, digits, '_', '.', '-'");
         String name = c.str(e, "name", ptr, true);
@@ -210,6 +210,17 @@ public final class EffectsFormat {
         }
         Object endsWhen = e.get("ends_when");
         if (endsWhen != null) c.condition(endsWhen, ptr + "/ends_when");
+        // ends_on (format 1.1, effects.md section 8): the bearer's events that end it at once.
+        List<String> endsOn = new ArrayList<>();
+        if (e.containsKey("ends_on")) {
+            List<String> named = c.strings(e, "ends_on", ptr);
+            for (int k = 0; k < named.size(); k++) {
+                String ev = named.get(k);
+                if (!Vocabulary.ENDS_ON.contains(ev)) c.invalid(ptr + "/ends_on/" + k, "ends_on takes " + String.join(", ", Vocabulary.ENDS_ON) + ", not \"" + ev + "\"");
+                else if (!game.seesEvent(ev)) c.refuse("unsupported_part", ptr + "/ends_on/" + k, game.name() + " can't see a bearer's " + ev);
+                else if (!endsOn.contains(ev)) endsOn.add(ev);
+            }
+        }
         List<String> immuneIf = new ArrayList<>();
         for (String r : c.strings(e, "immune_if", ptr)) {
             String q = c.effectRef(r, ptr + "/immune_if", modId, game);
@@ -253,17 +264,22 @@ public final class EffectsFormat {
         }
         String permission = c.str(e, "permission", ptr, false);
         if (permission == null && id != null) permission = defaultPermission(modId, id);
-        // intangible always comes with "can't attack" (effects.md section 6): the loader adds it.
+        // intangible always comes with "can't attack" (effects.md section 6): the loader adds it. With
+        // "ends_on": ["attack"] (1.1), attacking stays allowed, since the first attack ends the effect; the
+        // abilities stay disabled.
         boolean intangible = false;
         for (Part p : parts) if (p.type().equals("intangible")) intangible = true;
-        if (intangible) parts.add(Part.of("disable_actions", "actions", new ArrayList<>(Vocabulary.INTANGIBLE_ACTIONS), "added_by", "intangible"));
+        if (intangible) {
+            List<String> off = endsOn.contains("attack") ? Vocabulary.INTANGIBLE_ATTACKER_ACTIONS : Vocabulary.INTANGIBLE_ACTIONS;
+            parts.add(Part.of("disable_actions", "actions", new ArrayList<>(off), "added_by", "intangible"));
+        }
         if (!c.errors.isEmpty()) return c.finish();
         if (!bindings.containsKey(game.name()) && !game.name().equals("none")) {
             issues.add(Issue.log("no_binding", file, id, ptr + "/bindings",
                     "no binding for " + game.name() + ": the effect is dormant here"));
         }
         return new EffectDef(modId, id, name, description, harmful, category, tags, duration, reapply, stackCat,
-                maxStacks, stackNames, parts, bindings, endsWhen, immuneIf, cureTags, onDeath, db, sb, power, permission);
+                maxStacks, stackNames, parts, bindings, endsWhen, endsOn, immuneIf, cureTags, onDeath, db, sb, power, permission);
     }
 
     /** {@code buffeffects.apply.<mod id>.<id>}, with the mod id's ':' as '.'. */
@@ -640,7 +656,7 @@ public final class EffectsFormat {
                     if (!(c instanceof String cs) || !cs.matches("#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})")) invalid(ptr + "/color", "color is required, as #RGB or #RRGGBB");
                     else f.put("color", cs.toUpperCase(java.util.Locale.ROOT));
                     BigDecimal r = number(m.get("radius"), ptr + "/radius");
-                    if (r != null && (r.compareTo(BigDecimal.ONE) < 0 || r.compareTo(BigDecimal.valueOf(15)) > 0)) invalid(ptr + "/radius", "radius is in blocks, from 1 to 15");
+                    if (r != null && (r.signum() < 0 || r.compareTo(BigDecimal.valueOf(15)) > 0)) invalid(ptr + "/radius", "radius is in blocks, from 0 to 15");
                     f.put("radius", r);
                     break;
                 }

@@ -30,6 +30,15 @@ public final class Vocabulary {
     public static final List<String> INTANGIBLE_ACTIONS =
             List.of("attack", "secondary", "ability1", "ability2", "ability3");
 
+    /**
+     * What the bearer does that ends an effect at once (effects.md 1.1, section 8): {@code attack} (starts an
+     * attack, whether or not it lands) and {@code damaged} (takes damage above 0, after resistances).
+     */
+    public static final List<String> ENDS_ON = List.of("attack", "damaged");
+
+    /** What {@code intangible} brings with {@code "ends_on": ["attack"]}: the abilities only (effects.md 1.1). */
+    public static final List<String> INTANGIBLE_ATTACKER_ACTIONS = List.of("ability1", "ability2", "ability3");
+
     public static final List<String> MOVEMENTS = List.of("all", "jump", "sprint", "crouch");
 
     public static boolean isNeutralCause(String c, Set<String> extra) {

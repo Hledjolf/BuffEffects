@@ -168,7 +168,7 @@ final class Assets {
 
     /**
      * The damage text colour of each cause BuffEffects adds to Hytale (effects.md 1.0, section 6), registered
-     * as {@code BFX_<cause>} with no parent (P12's run-time route). Listed in {@code docs\hytale-notes.md}.
+     * as {@code BFX_<cause>} with no parent (P12's run-time route).
      */
     static final Map<String, String> ADDED_CAUSE_COLOURS = Map.of(
             "shadow", "#7A3CFF", "holy", "#FFE680", "arcane", "#4FA8FF", "mind", "#FF7AD9",

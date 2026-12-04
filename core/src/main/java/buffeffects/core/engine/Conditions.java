@@ -19,6 +19,15 @@ public interface Conditions {
     }
 
     /**
+     * The same, at apply: asked afresh, never a remembered answer, because a cached answer can be stale
+     * (effects.md section 8; CS-033). Where it can't be asked now, the answer is UNKNOWN, so the application
+     * goes ahead and the regular check ends it if the condition holds.
+     */
+    default Tri evaluateAtApply(Object condition, String bearerId, String casterId) {
+        return evaluate(condition, bearerId, casterId);
+    }
+
+    /**
      * Whether the game checks this condition natively (on Hytale: in a fluid, has an effect, game mode). Those
      * are checked at once (every tick); the rest every 5 s of run time (effects.md section 8).
      */

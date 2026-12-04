@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hledjolf.github.io/buffeffects/effects.schema.json",
-  "title": "BuffEffects effect definitions (buffeffects.effects 1.0)",
+  "title": "BuffEffects effect definitions (buffeffects.effects 1.1)",
   "description": "One sidecar per mod. The schema checks the shape; the loader also checks references, game ids, what the game can do, and the power curve. Where this schema and the loader disagree, the loader wins.",
   "type": "object",
   "required": ["format", "format_version", "mod", "effects"],
   "properties": {
     "$schema": { "type": "string" },
     "format": { "const": "buffeffects.effects" },
-    "format_version": { "type": "string", "pattern": "^(1\\.[0-9]+|0\\.5)$", "description": "1.0; 0.5 reads as 1.0" },
+    "format_version": { "type": "string", "pattern": "^(1\\.[0-9]+|0\\.5)$", "description": "1.1 (or 1.0 for a file that uses nothing newer); 0.5 reads as 1.0" },
     "mod": {
       "type": "object",
       "required": ["id"],
@@ -75,6 +75,7 @@
         "parts": { "type": "array", "items": { "$ref": "#/$defs/part" } },
         "bindings": { "type": "object", "propertyNames": { "pattern": "^[a-z0-9_.-]+$" }, "additionalProperties": { "$ref": "#/$defs/binding" } },
         "ends_when": { "$ref": "#/$defs/condition" },
+        "ends_on": { "type": "array", "items": { "enum": ["attack", "damaged"] }, "uniqueItems": true, "description": "Since 1.1. The bearer's events that end the effect at once: attack (starts one, whether or not it lands), damaged (takes damage above 0)" },
         "immune_if": { "$ref": "#/$defs/strings", "description": "Own short ids, <mod id>/<id>, or <game>:<id>" },
         "cure_tags": { "$ref": "#/$defs/strings" },
         "on_death": { "enum": ["clear", "keep", "restart"], "default": "clear" },
@@ -141,7 +142,7 @@
             { "if": { "required": ["radius"] }, "then": { "properties": { "to": { "const": "nearby" } }, "required": ["to"] } }
           ],
           "description": "One part per moment and audience (when and to): a second is refused with duplicate_message by the loader." },
-        { "properties": { "type": { "const": "light" }, "required": {}, "color": { "type": "string", "pattern": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", "description": "Colour is also brightness: Hytale has 16 steps per channel. #RGB gives each directly; #RRGGBB is divided by 17" }, "radius": { "type": "number", "minimum": 1, "maximum": 15 } },
+        { "properties": { "type": { "const": "light" }, "required": {}, "color": { "type": "string", "pattern": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", "description": "Colour is also brightness: Hytale has 16 steps per channel. #RGB gives each directly; #RRGGBB is divided by 17" }, "radius": { "type": "number", "minimum": 0, "maximum": 15 } },
           "required": ["color", "radius"], "additionalProperties": false, "description": "The bearer glows; the biggest radius on a bearer wins. Cosmetic" },
         { "properties": { "type": { "const": "behavior" } }, "description": "Reserved: refused with not_yet by 1.0 readers" }
       ]

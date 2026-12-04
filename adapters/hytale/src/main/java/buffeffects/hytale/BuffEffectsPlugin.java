@@ -92,6 +92,7 @@ public final class BuffEffectsPlugin extends JavaPlugin {
         commands = new BfxCommands(engine, new Host());
         getEntityStoreRegistry().registerSystem(new Systems.OnDamage(engine, port));
         getEntityStoreRegistry().registerSystem(new Systems.OnDeath(engine, port));
+        getEntityStoreRegistry().registerSystem(new Systems.OnChainStart(engine, port));
         getEventRegistry().register(PlayerDisconnectEvent.class, e -> {
             port.playerLeft(e.getPlayerRef().getUuid());
             windows.playerLeft(e.getPlayerRef().getUuid().toString());

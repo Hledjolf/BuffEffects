@@ -5,7 +5,7 @@ import java.util.function.Function;
 /**
  * The lookup. BuffEffects' plugin publishes its engine here during setup; a caller asks for an instance
  * bound to its own mod id. Callers that must work without BuffEffects check that this class exists
- * before touching it (docs/api-java.md, "Optional dependency").
+ * before touching it (format/API.md, "Setting up (Hytale)").
  */
 public final class BuffEffectsApi {
     private static volatile Function<String, BuffEffects> provider;
