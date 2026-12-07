@@ -5,9 +5,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The rating BuffEffects asks for (effects.md section 11). In 1.0, BuffEffects' own port of Game Tactics
- * Analysis's method implements it ({@link GtaRater}); CommandDeck's {@code commanddeck.power} replaces it
- * later, behind this same interface.
+ * The rating BuffEffects asks for (effects.md section 11). An adapter answers it with CommandDeck's
+ * {@code commanddeck.power}, which carries Game Tactics Analysis's method.
  */
 public interface PowerRater {
     /**
@@ -69,6 +68,11 @@ public interface PowerRater {
         /** Neither a number nor a cliff. */
         public boolean isUnrated() {
             return steps == null && !cliff;
+        }
+
+        /** The rating in points on the ecosystem's power scale: a delta, possibly negative. Null without steps. */
+        public Double points() {
+            return steps == null ? null : steps * Power.POINTS_PER_STEP;
         }
 
         /** A number of steps, possibly negative. */

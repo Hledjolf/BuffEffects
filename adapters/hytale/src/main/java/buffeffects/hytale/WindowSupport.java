@@ -4,7 +4,6 @@ import buffeffects.core.engine.Engine;
 import buffeffects.core.engine.TargetInfo;
 import buffeffects.core.format.GameProfile;
 import buffeffects.core.json.Json;
-import buffeffects.core.rating.GtaRater;
 import buffeffects.core.window.EditorModel;
 import buffeffects.core.window.Storage;
 import buffeffects.core.window.WindowModel;
@@ -84,7 +83,7 @@ final class WindowSupport {
 
     private WindowModel create(String personId, String name) {
         EditorModel.Config config = new EditorModel.Config(serverRoot.toAbsolutePath().toString().replace('\\', '/'), devMods());
-        EditorModel editor = new EditorModel(engine, profile, new GtaRater(), new FileStorage(), config, modVersions(), reload);
+        EditorModel editor = new EditorModel(engine, profile, new DeckRater(), new FileStorage(), config, modVersions(), reload);
         editor.setLog(log);
         return new WindowModel(editor, engine.api(WindowModel.CALLER), profile, new Host(), config, personId, name,
                 node -> port.hasPermission(personId, node));

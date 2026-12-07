@@ -27,7 +27,7 @@ final class HytaleConditions implements Conditions {
     /** (target | condition JSON) -> the game's condition, decoded once. */
     private final Map<String, Condition> asked = new ConcurrentHashMap<>();
     private final Map<String, Boolean> answers = new ConcurrentHashMap<>();
-    /** CommandDeck's condition library, when it's installed (CommandDeck >= 1.2.0); else null. */
+    /** CommandDeck's condition library, when it's installed (CommandDeck >= 1.3.0); else null. */
     private volatile LibraryBridge library;
     /** (bearer | caster | condition JSON) -> the JSON, for the library; answered on the bearer's world thread. */
     private final Map<String, String[]> libraryAsked = new ConcurrentHashMap<>();

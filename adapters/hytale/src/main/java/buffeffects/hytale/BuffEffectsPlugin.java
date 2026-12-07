@@ -2,11 +2,11 @@ package buffeffects.hytale;
 
 import buffeffects.api.BuffEffectsApi;
 import buffeffects.core.About;
+import buffeffects.core.bonus.BonusRules;
 import buffeffects.core.commands.BfxCommands;
 import buffeffects.core.commands.CommandHost;
 import buffeffects.core.engine.Engine;
 import buffeffects.core.engine.Settings;
-import buffeffects.core.rating.GtaRater;
 import buffeffects.core.format.EffectDef;
 import buffeffects.core.format.EffectLoader;
 import buffeffects.core.format.Issue;
@@ -56,22 +56,6 @@ public final class BuffEffectsPlugin extends JavaPlugin {
         super(init);
     }
 
-    /** Every condition the loaded effects use: ends_when (the effect's and its Hytale binding's) and message variants. */
-    static List<Object> conditionsUsed(EffectLoader.LoadedSet set) {
-        List<Object> out = new java.util.ArrayList<>();
-        for (EffectLoader.Loaded l : set.effects().values()) {
-            EffectDef d = l.def();
-            if (d.endsWhen() != null) out.add(d.endsWhen());
-            var b = d.binding("hytale");
-            if (b != null && b.endsWhen() != null) out.add(b.endsWhen());
-            for (var p : d.partsOn("hytale")) {
-                if (!p.type().equals("message") || !(p.fields().get("variants") instanceof List<?> vs)) continue;
-                for (Object v : vs) if (v instanceof Map<?, ?> vm && vm.get("if") != null) out.add(vm.get("if"));
-            }
-        }
-        return out;
-    }
-
     void log(String s) {
         getLogger().atInfo().log("[BuffEffects] %s", s);
     }
@@ -85,7 +69,7 @@ public final class BuffEffectsPlugin extends JavaPlugin {
         port = new HytalePort(assets, this::log);
         engine = new Engine(port, profile);
         engine.setConditions(port.conditions);
-        engine.setRater(new GtaRater()); // BuffEffects 1.0's own port of GTA's method: shown, not enforced
+        engine.setRater(new DeckRater());
         engine.setLog(this::log);
         engine.setSettings(readSettings());
         windows = new WindowSupport(engine, profile, port, serverRoot(), getDataDirectory(), this::reload, this::log);
@@ -166,8 +150,8 @@ public final class BuffEffectsPlugin extends JavaPlugin {
         if (windows != null) windows.assetsChanged();
         Discovery d = Discovery.scan(serverRoot(), this::log);
         Settings s = engine.settings();
-        EffectLoader.LoadedSet set = EffectLoader.load(d.sidecars, d.overrides, d.installed, profile, new GtaRater(),
-                new EffectLoader.PowerCheck(s.maxStepsPerEffect, s.optedInEffects, s.optedInMods));
+        EffectLoader.LoadedSet set = EffectLoader.load(d.sidecars, d.overrides, d.installed, profile, new DeckRater(),
+                new EffectLoader.PowerCheck(s.maxPointsPerEffect, s.optedInEffects, s.optedInMods));
         for (Issue i : set.issues()) log(i.line());
         List<EffectDef> withAssets = new ArrayList<>();
         for (EffectLoader.Loaded l : set.effects().values()) {
@@ -180,7 +164,8 @@ public final class BuffEffectsPlugin extends JavaPlugin {
             for (EffectDef def : withAssets) assets.registerAll(def);
         });
         engine.setEffects(set);
-        port.conditions.prime(conditionsUsed(set));
+        port.conditions.prime(set.conditions("hytale"));
+        for (Issue i : BonusRules.sync(set, "hytale", NoBonuses.orDeck())) log(i.line());
         loaded = true;
         log(d.sidecars.size() + " sidecar(s), " + set.effects().size() + " effect(s) loaded, " + registered + " with Hytale assets");
     }
@@ -238,7 +223,13 @@ public final class BuffEffectsPlugin extends JavaPlugin {
     Settings readSettings() {
         try {
             if (Files.isRegularFile(configFile())) {
-                return Settings.fromMap((Map<?, ?>) Json.parse(Files.readString(configFile(), StandardCharsets.UTF_8)));
+                Map<?, ?> m = (Map<?, ?>) Json.parse(Files.readString(configFile(), StandardCharsets.UTF_8));
+                Settings read = Settings.fromMap(m);
+                if (Settings.isOld(m)) {
+                    writeSettings(read);
+                    log("config.json: the rating caps are in points now, converted from steps");
+                }
+                return read;
             }
             Settings s = new Settings();
             writeSettings(s);
@@ -261,7 +252,7 @@ public final class BuffEffectsPlugin extends JavaPlugin {
     /** Mod Settings Manager's live-apply hook: the file is already written. Opt-ins need a reload. */
     public boolean onSettingsChanged(Map<String, Object> changed) {
         engine.setSettings(readSettings());
-        if (changed.containsKey("OptedInEffects") || changed.containsKey("OptedInMods") || changed.containsKey("MaxStepsPerEffect")
+        if (changed.containsKey("OptedInEffects") || changed.containsKey("OptedInMods") || changed.containsKey("MaxPointsPerEffect")
                 || changed.containsKey("DisabledMods")) {
             reload();
         }

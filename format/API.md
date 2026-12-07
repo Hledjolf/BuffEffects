@@ -68,7 +68,7 @@ if (!r.applied()) log("Not applied: " + r.code() + " " + r.message());
 | `unknown_effect` | No such effect is loaded. |
 | `dormant` | The effect has no binding for this game, or needs a mod that isn't installed. |
 | `disabled` | The server switched it off. |
-| `excessive` | Above the power curve, and the server hasn't opted in (from BuffEffects 1.1). |
+| `excessive` | Above the power curve, and the server hasn't opted in. Not given yet: ratings are only shown. |
 | `no_permission` | The `asPerson` player lacks the effect's permission node. |
 | `immune` | The target carries an effect that blocks this one. |
 | `ends_when_true` | The effect's own end condition is already true for this target. |

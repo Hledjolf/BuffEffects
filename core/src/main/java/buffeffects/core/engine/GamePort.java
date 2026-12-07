@@ -1,6 +1,7 @@
 package buffeffects.core.engine;
 
 import buffeffects.core.format.EffectDef;
+import buffeffects.core.format.Part;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +28,8 @@ public interface GamePort {
      * Shows an application in the game: its parts, its natives and its looks, for {@code msLeft} of run time
      * (-1: no run-time end). Called when it starts, when a dormant one becomes active, after the target
      * comes back (login, respawn, restart) and after a refresh. Must be safe to call when it's already shown.
+     * Its {@code light}, {@code intangible} and {@code multiply} parts aren't shown here, but by the target's
+     * combined state: {@link #setLight}, {@link #setIntangible}, {@link #setStatMultipliers}.
      *
      * @param playOnApply whether to play {@code look.on_apply} (false on a refresh or a return)
      * @param holdShape   true while the {@code model} slot belongs to another application
@@ -54,11 +57,25 @@ public interface GamePort {
 
     /**
      * The combined {@code multiply} factor per stat on one target, as BuffEffects' rule has it: summed bonuses,
-     * {@code 1 + Î£(m âˆ’ 1)} (effects.md section 6). The adapter applies each as one modifier on the target and
+     * {@code 1 + Σ(m − 1)} (effects.md section 6). The adapter applies each as one modifier on the target and
      * drops the stats that are gone. Stats are as written in the effects: neutral names or {@code <game>:<id>}.
      */
     default void setStatMultipliers(String targetId, Map<String, Double> factors) {
     }
+
+    /**
+     * The {@code light} slot (effects.md section 5): the {@code light} part the target shows now, or null for none.
+     * The engine picks it; the adapter only lights the target, and clears only a light it set itself.
+     */
+    default void setLight(String targetId, Part light) {
+    }
+
+    /** Whether the target is intangible now: true while at least one application on it has the part. */
+    default void setIntangible(String targetId, boolean intangible) {
+    }
+
+    /** A seed for the engine's random picks (which of a message's lines is said): any number, different each start. */
+    long seed();
 
     /** Says a line ({@code lines} part): to the bearer, or to everyone within {@code radius} blocks. */
     void say(String targetId, boolean nearby, double radius, String text);

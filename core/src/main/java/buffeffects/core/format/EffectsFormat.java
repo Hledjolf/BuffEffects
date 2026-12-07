@@ -3,16 +3,17 @@ package buffeffects.core.format;
 import buffeffects.core.format.EffectDef.Bounds;
 import buffeffects.core.format.EffectDef.OnDeath;
 import buffeffects.core.format.EffectDef.Reapply;
+import buffeffects.core.json.Dec;
 import buffeffects.core.json.Json;
 import buffeffects.core.json.JsonException;
-import java.math.BigDecimal;
+import buffeffects.core.text.Scan;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Reads and validates one {@code buffeffects.effects} sidecar (effects.md, draft 0.5). Refusals are per
@@ -23,12 +24,10 @@ import java.util.regex.Pattern;
 public final class EffectsFormat {
     public static final String FORMAT_ID = "buffeffects.effects";
     public static final int MAJOR = 1;
-    public static final int MINOR = 1;
+    public static final int MINOR = 2;
 
-    static final Pattern ID = Pattern.compile("[a-z0-9_.-]+");
-    static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
-    static final Pattern MOD_ID = Pattern.compile("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+|default");
-    static final BigDecimal LIMIT = new BigDecimal("1e11");
+    /** The largest number the format takes, ±10^11, in thousandths. */
+    static final long LIMIT = 100_000_000_000_000L;
 
     private EffectsFormat() {
     }
@@ -62,7 +61,7 @@ public final class EffectsFormat {
             return refused(Issue.refusal("invalid", file, null, "/format", "format must be \"" + FORMAT_ID + "\""));
         }
         Object fv = d.get("format_version");
-        int[] ver = fv instanceof String ? version((String) fv) : null;
+        int[] ver = fv instanceof String ? Scan.version((String) fv) : null;
         if (ver == null) return refused(Issue.refusal("invalid", file, null, "/format_version", "format_version must be MAJOR.MINOR, such as \"1.0\""));
         // The 0.x drafts are read as 1.0: 0.5 is the same format (effects.md, 1.0 of 2026-11-08), and what
         // earlier drafts changed since (lines) is refused with its own message.
@@ -79,7 +78,7 @@ public final class EffectsFormat {
         Map<?, ?> m = (Map<?, ?>) mod;
         top.allowed(m, "/mod", Set.of("id", "name", "version"));
         Object mid = m.get("id");
-        if (!(mid instanceof String) || !MOD_ID.matcher((String) mid).matches()) {
+        if (!(mid instanceof String) || !Scan.isModId((String) mid)) {
             return refused(Issue.refusal("invalid", file, null, "/mod/id", "mod.id must be the mod's id, Group:Name"));
         }
         String modId = (String) mid;
@@ -112,16 +111,6 @@ public final class EffectsFormat {
         return new Result(null, List.of(), List.of(i));
     }
 
-    static int[] version(String s) {
-        String[] p = s.split("\\.");
-        if (p.length != 2) return null;
-        try {
-            return new int[] {Integer.parseInt(p[0]), Integer.parseInt(p[1])};
-        } catch (NumberFormatException x) {
-            return null;
-        }
-    }
-
     /**
      * Validates one effect object. Returns null (with the refusal in {@code issues}) when it's refused.
      * Used for sidecars, for override replacements and by the editor's draft.
@@ -138,7 +127,7 @@ public final class EffectsFormat {
         c.allowed(e, ptr, Set.of("id", "name", "description", "harmful", "category", "tags", "duration", "reapply",
                 "stacking", "parts", "bindings", "ends_when", "ends_on", "immune_if", "cure_tags", "on_death", "caller_may_set",
                 "power", "permission"));
-        if (id == null || !ID.matcher(id).matches()) c.invalid(ptr + "/id", "id is required: lower-case letters, digits, '_', '.', '-'");
+        if (id == null || !Scan.isId(id)) c.invalid(ptr + "/id", "id is required: lower-case letters, digits, '_', '.', '-'");
         String name = c.str(e, "name", ptr, true);
         String description = c.str(e, "description", ptr, false);
         boolean harmful = c.bool(e, "harmful", ptr, false);
@@ -162,7 +151,7 @@ public final class EffectsFormat {
                 Map<?, ?> sm = (Map<?, ?>) st;
                 c.allowed(sm, ptr + "/stacking", Set.of("category", "max_stacks", "names"));
                 stackCat = c.str(sm, "category", ptr + "/stacking", false);
-                if (stackCat != null && !ID.matcher(stackCat).matches()) c.invalid(ptr + "/stacking/category", "a category is lower-case letters, digits, '_', '.', '-'");
+                if (stackCat != null && !Scan.isId(stackCat)) c.invalid(ptr + "/stacking/category", "a category is lower-case letters, digits, '_', '.', '-'");
                 if (sm.containsKey("max_stacks")) {
                     Integer ms = c.integer(sm.get("max_stacks"), ptr + "/stacking/max_stacks", 1, 1000);
                     if (ms != null) maxStacks = ms;
@@ -178,6 +167,7 @@ public final class EffectsFormat {
         if (reapply == Reapply.STACK && (st == null || !((Map<?, ?>) st).containsKey("max_stacks"))) {
             c.invalid(ptr + "/stacking/max_stacks", "reapply \"stack\" needs stacking.max_stacks");
         }
+        c.stacks = reapply == Reapply.STACK;
         List<Part> parts = new ArrayList<>();
         Object ps = e.get("parts");
         if (!(ps instanceof List)) {
@@ -200,7 +190,7 @@ public final class EffectsFormat {
             for (Map.Entry<?, ?> be : ((Map<?, ?>) bs).entrySet()) {
                 String g = String.valueOf(be.getKey());
                 String bp = ptr + "/bindings/" + Json.pointerToken(g);
-                if (!ID.matcher(g).matches()) {
+                if (!Scan.isId(g)) {
                     c.invalid(bp, "a binding's key is a game's profile name, such as \"hytale\"");
                     continue;
                 }
@@ -259,7 +249,7 @@ public final class EffectsFormat {
         }
         Double power = null;
         if (e.get("power") != null) {
-            BigDecimal p = c.number(e.get("power"), ptr + "/power");
+            Dec p = c.number(e.get("power"), ptr + "/power");
             if (p != null) power = p.doubleValue();
         }
         String permission = c.str(e, "permission", ptr, false);
@@ -284,7 +274,7 @@ public final class EffectsFormat {
 
     /** {@code buffeffects.apply.<mod id>.<id>}, with the mod id's ':' as '.'. */
     public static String defaultPermission(String modId, String id) {
-        return "buffeffects.apply." + modId.toLowerCase().replace(':', '.') + "." + id;
+        return "buffeffects.apply." + modId.toLowerCase(Locale.ROOT).replace(':', '.') + "." + id;
     }
 
     static void readParts(List<?> list, String ptr, Ctx c, GameProfile game, boolean core, List<Part> out) {
@@ -301,6 +291,8 @@ public final class EffectsFormat {
         final String file;
         final String effectId;
         final boolean newerMinor;
+        /** Whether the effect stacks, which per_stack needs. Known before its parts are read. */
+        boolean stacks;
         final List<Issue> issues;
         final List<Issue> errors = new ArrayList<>();
 
@@ -377,28 +369,29 @@ public final class EffectsFormat {
             return out;
         }
 
-        BigDecimal number(Object v, String ptr) {
-            BigDecimal b;
-            if (v instanceof BigDecimal) {
-                b = (BigDecimal) v;
+        /** A number with at most 3 decimals, within ±10^11: so its {@code thousandths()} are exact. */
+        Dec number(Object v, String ptr) {
+            Dec b;
+            if (v instanceof Dec) {
+                b = (Dec) v;
             } else if (v instanceof Double || v instanceof Float) {
                 double d = ((Number) v).doubleValue();
                 if (Double.isNaN(d) || Double.isInfinite(d)) {
                     invalid(ptr, "must be a number");
                     return null;
                 }
-                b = BigDecimal.valueOf(d);
+                b = Dec.of(d);
             } else if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
-                b = BigDecimal.valueOf(((Number) v).longValue());
+                b = Dec.of(((Number) v).longValue());
             } else {
                 invalid(ptr, "must be a number");
                 return null;
             }
-            if (b.stripTrailingZeros().scale() > 3) {
+            if (b.decimals() > 3) {
                 invalid(ptr, "at most 3 decimals");
                 return null;
             }
-            if (b.abs().compareTo(LIMIT) > 0) {
+            if (b.thousandths() > LIMIT || b.thousandths() < -LIMIT) {
                 invalid(ptr, "must be within ±10^11");
                 return null;
             }
@@ -406,7 +399,7 @@ public final class EffectsFormat {
         }
 
         Double positive(Object v, String ptr) {
-            BigDecimal b = number(v, ptr);
+            Dec b = number(v, ptr);
             if (b == null) return null;
             if (b.signum() <= 0) {
                 invalid(ptr, "must be more than 0");
@@ -416,9 +409,9 @@ public final class EffectsFormat {
         }
 
         Integer integer(Object v, String ptr, int min, int max) {
-            BigDecimal b = number(v, ptr);
+            Dec b = number(v, ptr);
             if (b == null) return null;
-            if (b.stripTrailingZeros().scale() > 0 || b.intValue() < min || b.intValue() > max) {
+            if (b.decimals() > 0 || b.longValue() < min || b.longValue() > max) {
                 invalid(ptr, "must be a whole number from " + min + " to " + max);
                 return null;
             }
@@ -427,10 +420,10 @@ public final class EffectsFormat {
 
         <E extends Enum<E>> E enumOf(Object v, String ptr, Class<E> type) {
             if (v instanceof String) {
-                for (E c : type.getEnumConstants()) if (c.name().equalsIgnoreCase((String) v) && ((String) v).equals(((String) v).toLowerCase())) return c;
+                for (E c : type.getEnumConstants()) if (c.name().equalsIgnoreCase((String) v) && ((String) v).equals(((String) v).toLowerCase(Locale.ROOT))) return c;
             }
             StringBuilder opts = new StringBuilder();
-            for (E c : type.getEnumConstants()) opts.append(opts.length() == 0 ? "" : ", ").append(c.name().toLowerCase());
+            for (E c : type.getEnumConstants()) opts.append(opts.length() == 0 ? "" : ", ").append(c.name().toLowerCase(Locale.ROOT));
             invalid(ptr, "must be one of " + opts);
             return null;
         }
@@ -474,7 +467,7 @@ public final class EffectsFormat {
             allowed(m, ptr, Set.of("seconds", "infinite", "world", "world_days"));
             long ms = -1;
             if (m.containsKey("seconds")) {
-                BigDecimal s = number(m.get("seconds"), ptr + "/seconds");
+                Dec s = number(m.get("seconds"), ptr + "/seconds");
                 if (s != null && s.signum() < 0) invalid(ptr + "/seconds", "seconds can't be negative");
                 else if (s != null) ms = Math.round(s.doubleValue() * 1000);
             }
@@ -512,7 +505,7 @@ public final class EffectsFormat {
             if (r.indexOf('/') >= 0) {
                 String m = r.substring(0, r.indexOf('/'));
                 String id = r.substring(r.indexOf('/') + 1);
-                if (!MOD_ID.matcher(m).matches() || !ID.matcher(id).matches()) {
+                if (!Scan.isModId(m) || !Scan.isId(id)) {
                     invalid(ptr, "\"" + r + "\" isn't an effect reference (<mod id>/<id>)");
                     return null;
                 }
@@ -528,7 +521,7 @@ public final class EffectsFormat {
                 }
                 return r;
             }
-            if (!ID.matcher(r).matches()) {
+            if (!Scan.isId(r)) {
                 invalid(ptr, "\"" + r + "\" isn't an effect id");
                 return null;
             }
@@ -545,11 +538,11 @@ public final class EffectsFormat {
                 String g = v.substring(0, colon);
                 if (!g.equals(game.name())) return game.name().equals("none");
                 if (Boolean.FALSE.equals(game.knows(kind, v.substring(colon + 1)))) {
-                    refuse("unknown_game_id", ptr, game.name() + " has no " + kind.name().toLowerCase() + " " + v.substring(colon + 1));
+                    refuse("unknown_game_id", ptr, game.name() + " has no " + kind.name().toLowerCase(Locale.ROOT) + " " + v.substring(colon + 1));
                 }
                 return true;
             }
-            if (!neutralOk) invalid(ptr, "\"" + v + "\" isn't a known " + kind.name().toLowerCase() + " name; a game's own is written <game>:<id>");
+            if (!neutralOk) invalid(ptr, "\"" + v + "\" isn't a known " + kind.name().toLowerCase(Locale.ROOT) + " name; a game's own is written <game>:<id>");
             return true;
         }
 
@@ -570,7 +563,7 @@ public final class EffectsFormat {
                     keep = stat(m, ptr, game, f);
                     String op = oneOf(m, "op", ptr, List.of("add", "multiply"), true);
                     f.put("op", op);
-                    BigDecimal a = number(m.get("amount"), ptr + "/amount");
+                    Dec a = number(m.get("amount"), ptr + "/amount");
                     f.put("amount", a);
                     if (a != null && "multiply".equals(op) && a.signum() <= 0) invalid(ptr + "/amount", "a multiplier must be more than 0");
                     break;
@@ -601,18 +594,18 @@ public final class EffectsFormat {
                 case "resist": {
                     allowed(m, ptr, Set.of("type", "required", "cause", "amount"));
                     keep = cause(m, ptr, game, f);
-                    BigDecimal a = number(m.get("amount"), ptr + "/amount");
+                    Dec a = number(m.get("amount"), ptr + "/amount");
                     f.put("amount", a);
-                    if (a != null && a.compareTo(BigDecimal.ONE) > 0 && !game.supportsAbsorb()) {
+                    if (a != null && a.thousandths() > 1_000 && !game.supportsAbsorb()) {
                         refuse("absorb_not_supported", ptr + "/amount", "resistance above 1.0 (absorb) isn't supported on " + game.name());
                     }
-                    if (a != null && a.compareTo(BigDecimal.valueOf(-10)) < 0) invalid(ptr + "/amount", "resistance below -10 (1000% more damage)");
+                    if (a != null && a.thousandths() < -10_000) invalid(ptr + "/amount", "resistance below -10 (1000% more damage)");
                     break;
                 }
                 case "outgoing": {
                     allowed(m, ptr, Set.of("type", "required", "cause", "multiplier"));
                     keep = cause(m, ptr, game, f);
-                    BigDecimal a = number(m.get("multiplier"), ptr + "/multiplier");
+                    Dec a = number(m.get("multiplier"), ptr + "/multiplier");
                     if (a != null && a.signum() < 0) invalid(ptr + "/multiplier", "a multiplier can't be negative");
                     f.put("multiplier", a);
                     break;
@@ -620,7 +613,7 @@ public final class EffectsFormat {
                 case "speed":
                 case "knockback": {
                     allowed(m, ptr, Set.of("type", "required", "multiplier"));
-                    BigDecimal a = number(m.get("multiplier"), ptr + "/multiplier");
+                    Dec a = number(m.get("multiplier"), ptr + "/multiplier");
                     if (a != null && a.signum() < 0) invalid(ptr + "/multiplier", "a multiplier can't be negative");
                     f.put("multiplier", a);
                     break;
@@ -653,11 +646,26 @@ public final class EffectsFormat {
                 case "light": {
                     allowed(m, ptr, Set.of("type", "required", "color", "radius"));
                     Object c = m.get("color");
-                    if (!(c instanceof String cs) || !cs.matches("#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})")) invalid(ptr + "/color", "color is required, as #RGB or #RRGGBB");
-                    else f.put("color", cs.toUpperCase(java.util.Locale.ROOT));
-                    BigDecimal r = number(m.get("radius"), ptr + "/radius");
-                    if (r != null && (r.signum() < 0 || r.compareTo(BigDecimal.valueOf(15)) > 0)) invalid(ptr + "/radius", "radius is in blocks, from 0 to 15");
+                    if (!(c instanceof String cs) || !Scan.isColor(cs, true)) invalid(ptr + "/color", "color is required, as #RGB or #RRGGBB");
+                    else f.put("color", cs.toUpperCase(Locale.ROOT));
+                    Dec r = number(m.get("radius"), ptr + "/radius");
+                    if (r != null && (r.signum() < 0 || r.thousandths() > 15_000)) invalid(ptr + "/radius", "radius is in blocks, from 0 to 15");
                     f.put("radius", r);
+                    break;
+                }
+                case "bonus": {
+                    allowed(m, ptr, Set.of("type", "required", "kind", "value", "scope", "per_stack"));
+                    String kind = str(m, "kind", ptr, true);
+                    if (kind != null && !Scan.isNamespaced(kind)) invalid(ptr + "/kind", "a bonus kind is <namespace>:<name>, lower case, such as core:loot_quantity");
+                    f.put("kind", kind);
+                    Dec v = number(m.get("value"), ptr + "/value");
+                    if (v != null && (v.thousandths() < -10_000 || v.thousandths() > 10_000)) invalid(ptr + "/value", "a bonus is from -10 to 10: 0.25 is 25% more");
+                    f.put("value", v);
+                    if (m.containsKey("scope")) f.put("scope", scope(m.get("scope"), ptr + "/scope"));
+                    if (bool(m, "per_stack", ptr, false)) {
+                        if (!stacks) invalid(ptr + "/per_stack", "per_stack only goes with reapply \"stack\"");
+                        f.put("per_stack", true);
+                    }
                     break;
                 }
                 case "behavior":
@@ -694,6 +702,28 @@ public final class EffectsFormat {
                 return null;
             }
             return p;
+        }
+
+        /** A bonus's scope: facts the question must carry, each with the values that count (CommandDeck's bonus.md). */
+        private Map<String, Object> scope(Object v, String ptr) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            if (!(v instanceof Map)) {
+                invalid(ptr, "scope is an object: a fact's name to a list of values");
+                return out;
+            }
+            Map<?, ?> m = (Map<?, ?>) v;
+            for (Object k : m.keySet()) {
+                String key = String.valueOf(k);
+                String kp = ptr + "/" + Json.pointerToken(key);
+                if (!Scan.isKey(key)) {
+                    invalid(kp, "a scope key is lower-case letters, digits and '_', starting with a letter");
+                    continue;
+                }
+                List<String> values = strings(m, key, ptr);
+                if (values.isEmpty()) invalid(kp, "a scope key needs a list of at least one value");
+                out.put(key, values);
+            }
+            return out;
         }
 
         static final List<String> WHEN = List.of("apply", "refresh", "expire", "cure", "remove", "death", "every");
@@ -775,7 +805,7 @@ public final class EffectsFormat {
             f.put("cause", s);
             if (s == null) return true;
             boolean neutral = Vocabulary.isNeutralCause(s, game.extraCauses());
-            if (!neutral && s.indexOf(':') < 0 && ID.matcher(s).matches()) {
+            if (!neutral && s.indexOf(':') < 0 && Scan.isId(s)) {
                 refuse("unknown_game_id", ptr + "/cause", "no damage cause \"" + s + "\" on " + game.name());
                 return true;
             }
@@ -832,7 +862,7 @@ public final class EffectsFormat {
                 allowed(m, ptr, Set.of("tint_top", "tint_bottom", "particles", "model_vfx", "screen_effect", "animation", "see_through"));
                 for (String t : List.of("tint_top", "tint_bottom")) {
                     String col = str(m, t, ptr, false);
-                    if (col != null && !COLOR.matcher(col).matches()) invalid(ptr + "/" + t, "a colour is #RRGGBB");
+                    if (col != null && !Scan.isColor(col, false)) invalid(ptr + "/" + t, "a colour is #RRGGBB");
                     if (col != null) out.put(t, col);
                 }
                 put(out, "model_vfx", str(m, "model_vfx", ptr, false));
@@ -840,8 +870,8 @@ public final class EffectsFormat {
                 put(out, "screen_effect", str(m, "screen_effect", ptr, false));
                 known(game, GameProfile.Kind.SCREEN_EFFECT, (String) out.get("screen_effect"), ptr + "/screen_effect");
                 if (m.containsKey("see_through")) {
-                    BigDecimal st = number(m.get("see_through"), ptr + "/see_through");
-                    if (st != null && (st.signum() <= 0 || st.compareTo(BigDecimal.ONE) >= 0)) {
+                    Dec st = number(m.get("see_through"), ptr + "/see_through");
+                    if (st != null && (st.signum() <= 0 || st.thousandths() >= 1_000)) {
                         invalid(ptr + "/see_through", "see_through is a share between 0 and 1: 0.6 is 60% see-through");
                     } else if (st != null) {
                         out.put("see_through", st);
@@ -867,7 +897,7 @@ public final class EffectsFormat {
         private void known(GameProfile game, GameProfile.Kind kind, String id, String ptr) {
             if (game == null || id == null) return;
             if (Boolean.FALSE.equals(game.knows(kind, id))) {
-                refuse("unknown_game_id", ptr, game.name() + " has no " + kind.name().toLowerCase().replace('_', ' ') + " " + id);
+                refuse("unknown_game_id", ptr, game.name() + " has no " + kind.name().toLowerCase(Locale.ROOT).replace('_', ' ') + " " + id);
             }
         }
     }

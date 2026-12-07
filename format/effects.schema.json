@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hledjolf.github.io/buffeffects/effects.schema.json",
-  "title": "BuffEffects effect definitions (buffeffects.effects 1.1)",
+  "title": "BuffEffects effect definitions (buffeffects.effects 1.2)",
   "description": "One sidecar per mod. The schema checks the shape; the loader also checks references, game ids, what the game can do, and the power curve. Where this schema and the loader disagree, the loader wins.",
   "type": "object",
   "required": ["format", "format_version", "mod", "effects"],
   "properties": {
     "$schema": { "type": "string" },
     "format": { "const": "buffeffects.effects" },
-    "format_version": { "type": "string", "pattern": "^(1\\.[0-9]+|0\\.5)$", "description": "1.1 (or 1.0 for a file that uses nothing newer); 0.5 reads as 1.0" },
+    "format_version": { "type": "string", "pattern": "^(1\\.[0-9]+|0\\.5)$", "description": "1.2 (or an earlier 1.x for a file that uses nothing newer); 0.5 reads as 1.0" },
     "mod": {
       "type": "object",
       "required": ["id"],
@@ -89,7 +89,8 @@
       "allOf": [
         { "if": { "properties": { "reapply": { "const": "stack" } }, "required": ["reapply"] },
           "then": { "required": ["stacking"], "properties": { "stacking": { "required": ["max_stacks"] } } },
-          "else": { "properties": { "stacking": { "allOf": [ { "not": { "required": ["max_stacks"] } }, { "not": { "required": ["names"] } } ] } } } }
+          "else": { "properties": { "stacking": { "allOf": [ { "not": { "required": ["max_stacks"] } }, { "not": { "required": ["names"] } } ] },
+                                    "parts": { "items": { "properties": { "per_stack": { "const": false } } } } } } }
       ]
     },
     "part": {
@@ -144,6 +145,13 @@
           "description": "One part per moment and audience (when and to): a second is refused with duplicate_message by the loader." },
         { "properties": { "type": { "const": "light" }, "required": {}, "color": { "type": "string", "pattern": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", "description": "Colour is also brightness: Hytale has 16 steps per channel. #RGB gives each directly; #RRGGBB is divided by 17" }, "radius": { "type": "number", "minimum": 0, "maximum": 15 } },
           "required": ["color", "radius"], "additionalProperties": false, "description": "The bearer glows; the biggest radius on a bearer wins. Cosmetic" },
+        { "properties": { "type": { "const": "bonus" }, "required": {},
+                          "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z0-9_./-]+$", "description": "A CommandDeck bonus kind: core:loot_quantity, core:loot_extra_roll, or another mod's" },
+                          "value": { "type": "number", "multipleOf": 0.001, "minimum": -10, "maximum": 10 },
+                          "scope": { "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+                                     "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "\\S" } } },
+                          "per_stack": { "type": "boolean", "default": false, "description": "Counts once per stack. Only with reapply \"stack\"" } },
+          "required": ["kind", "value"], "additionalProperties": false, "description": "Since 1.2. A bonus for the bearer while the effect is active. Needs CommandDeck 1.4.1; without it the part does nothing. Not rated, and not scaled by strength" },
         { "properties": { "type": { "const": "behavior" } }, "description": "Reserved: refused with not_yet by 1.0 readers" }
       ]
     },

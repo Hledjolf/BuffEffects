@@ -4,6 +4,7 @@ import buffeffects.core.engine.Application;
 import buffeffects.core.engine.CapProfile;
 import buffeffects.core.engine.GamePort;
 import buffeffects.core.engine.TargetInfo;
+import buffeffects.core.engine.WorldClock;
 import buffeffects.core.format.Binding;
 import buffeffects.core.format.EffectDef;
 import buffeffects.core.format.Part;
@@ -50,6 +51,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.joml.Vector3d;
 
@@ -81,13 +83,9 @@ final class HytalePort implements GamePort {
     static final class Shown {
         final List<String> assets = new ArrayList<>();
         final Map<Integer, String> regens = new ConcurrentHashMap<>();
-        boolean intangible;
-        /** Its {@code light} part: radius and colour, or null. */
-        int[] light;
-        int slot;
     }
 
-    /** One world's in-game clock: game time (ms) and the day's layout in game seconds. */
+    /** One world's in-game clock: game time (ms). */
     record Clock(long gameMs) {
     }
 
@@ -278,19 +276,6 @@ final class HytalePort implements GamePort {
 
     // --------------------------------------------------------------------------------- showing effects
 
-    /** The stack slot this application uses: the lowest not used by another shown stack of the same effect. */
-    private int slotFor(Application app, EffectDef def) {
-        Shown s = shown.get(app.id);
-        if (s != null) return s.slot;
-        Set<Integer> used = new HashSet<>();
-        for (Map.Entry<String, Shown> e : shown.entrySet()) {
-            if (e.getKey().startsWith(app.target + "|" + app.effect + "|")) used.add(e.getValue().slot);
-        }
-        int k = 0;
-        while (used.contains(k) && k < Math.max(1, def.maxStacks()) - 1) k++;
-        return k;
-    }
-
     private static String key(Application app) {
         return app.target + "|" + app.effect + "|" + app.id;
     }
@@ -301,7 +286,7 @@ final class HytalePort implements GamePort {
         String k = key(app);
         double strength = app.strength;
         Set<Integer> broken = new HashSet<>(app.brokenParts);
-        int slot = slotFor(app, def);
+        int slot = app.stackSlot;
         boolean instantNeeded = !instantsDone.contains(app.id);
         String appId = app.id;
         String actorId = app.actor;
@@ -320,18 +305,16 @@ final class HytalePort implements GamePort {
             for (int i = 0; i < parts.size(); i++) {
                 Part p = parts.get(i);
                 if (p.type().equals("regen") && !broken.contains(i)) {
-                    String id = assets.ensureHeal(p, strength);
+                    String id = assets.ensureHeal(def, i, slot, strength);
                     if (id != null) regens.put(i, id);
                 } else if (p.type().equals("instant") && instantNeeded) {
-                    String id = assets.ensureHeal(p, strength);
+                    String id = assets.ensureHeal(def, i, slot, strength);
                     if (id != null) instants.add(id);
                 } else if (p.type().equals("hit") && instantNeeded) {
                     hits.add(p.scaled(strength));
                 }
             }
             String look = playOnApply ? assets.ensureLook(def, true) : null;
-            boolean intangible = def.has("intangible");
-            int[] light = lightOf(def);
             World w = worldOf(t);
             if (w == null) return;
             Worlds.run(w, () -> {
@@ -344,7 +327,6 @@ final class HytalePort implements GamePort {
                     for (String old : before.assets) if (!ids.contains(old)) remove(ec, ref, old, store);
                 }
                 Shown s = new Shown();
-                s.slot = slot;
                 for (String id : ids) if (add(ec, ref, id, msLeft, store)) s.assets.add(id);
                 for (Map.Entry<Integer, String> r : regens.entrySet()) {
                     if (add(ec, ref, r.getValue(), msLeft, store)) s.regens.put(r.getKey(), r.getValue());
@@ -354,14 +336,8 @@ final class HytalePort implements GamePort {
                 // which is right for another player's bolt, but a self-applied hit should simply hurt.
                 for (Part h : hits) hit(w, ref, store, h, app.target.equals(actorId) ? null : actorId);
                 if (!instants.isEmpty() || !hits.isEmpty()) instantsDone.add(appId);
-                if (intangible) {
-                    store.putComponent(ref, Intangible.getComponentType(), Intangible.INSTANCE);
-                    s.intangible = true;
-                }
                 if (look != null) add(ec, ref, look, 1000, store);
-                s.light = light;
                 shown.put(k, s);
-                if (light != null || before != null && before.light != null) updateLight(app.target, ref, store);
             });
         });
     }
@@ -409,18 +385,12 @@ final class HytalePort implements GamePort {
 
     @Override
     public void setStatMultipliers(String targetId, Map<String, Double> factors) {
-        Tracked t = targets.get(targetId);
-        World w = worldOf(t);
-        if (w == null) return;
         Map<Integer, Float> want = new java.util.HashMap<>();
         for (Map.Entry<String, Double> e : factors.entrySet()) {
             int idx = EntityStatType.getAssetMap().getIndex(Assets.stat(e.getKey()));
             if (idx >= 0) want.put(idx, (float) e.getValue().doubleValue());
         }
-        Worlds.run(w, () -> {
-            Ref<EntityStore> ref = refOf(w, t);
-            if (ref == null) return;
-            Store<EntityStore> store = w.getEntityStore().getStore();
+        onBearer(targetId, (ref, store) -> {
             EntityStatMap stats = store.getComponent(ref, EntityStatMap.getComponentType());
             if (stats == null) return;
             Set<Integer> before = multiplied.getOrDefault(targetId, Set.of());
@@ -430,6 +400,48 @@ final class HytalePort implements GamePort {
             }
             if (want.isEmpty()) multiplied.remove(targetId);
             else multiplied.put(targetId, new HashSet<>(want.keySet()));
+        });
+    }
+
+    /** Bearers whose DynamicLight or Intangible BuffEffects set: only those are cleared, never the game's own. */
+    private final Set<String> lit = ConcurrentHashMap.newKeySet();
+    private final Set<String> ghosts = ConcurrentHashMap.newKeySet();
+
+    /** P14: {@code DynamicLight}, set and cleared server-side. */
+    @Override
+    public void setLight(String targetId, Part light) {
+        int[] l = light == null ? null : lightOf(light);
+        onBearer(targetId, (ref, store) -> {
+            if (l != null) {
+                store.putComponent(ref, DynamicLight.getComponentType(),
+                        new DynamicLight(new ColorLight((byte) l[0], (byte) l[1], (byte) l[2], (byte) l[3])));
+                lit.add(targetId);
+            } else if (lit.remove(targetId)) {
+                store.tryRemoveComponent(ref, DynamicLight.getComponentType());
+            }
+        });
+    }
+
+    @Override
+    public void setIntangible(String targetId, boolean intangible) {
+        onBearer(targetId, (ref, store) -> {
+            if (intangible) {
+                store.putComponent(ref, Intangible.getComponentType(), Intangible.INSTANCE);
+                ghosts.add(targetId);
+            } else if (ghosts.remove(targetId)) {
+                store.tryRemoveComponent(ref, Intangible.getComponentType());
+            }
+        });
+    }
+
+    /** Runs game work on a target's world thread, if the target is there. */
+    private void onBearer(String targetId, BiConsumer<Ref<EntityStore>, Store<EntityStore>> work) {
+        Tracked t = targets.get(targetId);
+        World w = worldOf(t);
+        if (w == null) return;
+        Worlds.run(w, () -> {
+            Ref<EntityStore> ref = refOf(w, t);
+            if (ref != null) work.accept(ref, w.getEntityStore().getStore());
         });
     }
 
@@ -455,7 +467,6 @@ final class HytalePort implements GamePort {
             shown.remove(k);
             return;
         }
-        String target = app.target;
         game.execute(() -> {
             String look = playOnRemove ? assets.ensureLook(def, false) : null;
             World w = worldOf(t);
@@ -468,8 +479,6 @@ final class HytalePort implements GamePort {
                 EffectControllerComponent ec = store.ensureAndGetComponent(ref, EffectControllerComponent.getComponentType());
                 for (String id : s.assets) remove(ec, ref, id, store);
                 for (String id : s.regens.values()) remove(ec, ref, id, store);
-                if (s.intangible && !otherIntangible(target)) store.tryRemoveComponent(ref, Intangible.getComponentType());
-                if (s.light != null) updateLight(target, ref, store);
                 if (hasAnimation(def)) stopAnimations(ref, store);
                 if (look != null) add(ec, ref, look, 1000, store);
             });
@@ -499,15 +508,11 @@ final class HytalePort implements GamePort {
         }
     }
 
-    /** The first {@code light} part on Hytale: {radius, red, green, blue}, or null. */
-    static int[] lightOf(EffectDef def) {
-        for (Part p : def.partsOn("hytale")) {
-            if (!p.type().equals("light")) continue;
-            int radius = (int) Math.round(Math.max(0, Math.min(15, p.num("radius", 8))));
-            int[] c = lightColour(p.str("color"));
-            return new int[] {radius, c[0], c[1], c[2]};
-        }
-        return null;
+    /** A {@code light} part for Hytale: {radius, red, green, blue}. */
+    static int[] lightOf(Part light) {
+        int radius = (int) Math.round(Math.max(0, Math.min(15, light.num("radius", 8))));
+        int[] c = lightColour(light.str("color"));
+        return new int[] {radius, c[0], c[1], c[2]};
     }
 
     /**
@@ -531,35 +536,6 @@ final class HytalePort implements GamePort {
         }
         for (int i = 0; i < 3; i++) c[i] = Math.max(0, Math.min(15, c[i]));
         return c;
-    }
-
-    /** Bearers whose DynamicLight BuffEffects set: only those are cleared, never a light of the game's own. */
-    private final Set<String> lit = ConcurrentHashMap.newKeySet();
-
-    /**
-     * The {@code light} slot (effects.md section 5): the bearer shows the light with the biggest radius among
-     * its applications, or none. On the world's thread (P14: {@code DynamicLight}, set and cleared server-side).
-     */
-    private void updateLight(String target, Ref<EntityStore> ref, Store<EntityStore> store) {
-        int[] best = null;
-        for (Map.Entry<String, Shown> e : shown.entrySet()) {
-            int[] l = e.getValue().light;
-            if (l != null && e.getKey().startsWith(target + "|") && (best == null || l[0] > best[0])) best = l;
-        }
-        if (best != null) {
-            store.putComponent(ref, DynamicLight.getComponentType(),
-                    new DynamicLight(new ColorLight((byte) best[0], (byte) best[1], (byte) best[2], (byte) best[3])));
-            lit.add(target);
-        } else if (lit.remove(target)) {
-            store.tryRemoveComponent(ref, DynamicLight.getComponentType());
-        }
-    }
-
-    private boolean otherIntangible(String target) {
-        for (Map.Entry<String, Shown> e : shown.entrySet()) {
-            if (e.getKey().startsWith(target + "|") && e.getValue().intangible) return true;
-        }
-        return false;
     }
 
     public void stopPart(Application app, EffectDef def, int partIndex) {
@@ -627,54 +603,35 @@ final class HytalePort implements GamePort {
 
     // -------------------------------------------------------------------------------------------- time
 
-    /** Game seconds in a day, and where dawn (sunrise) and dusk (sunrise + daytime) fall in it. */
-    static long daySeconds() {
-        return WorldTimeResource.SECONDS_PER_DAY;
-    }
-
     public long worldTime(String targetId) {
         Tracked t = targets.get(targetId);
         Clock c = t == null || t.world == null ? null : clocks.get(t.world);
         return c == null ? 0 : c.gameMs();
     }
 
-    /** Hytale's world clock is an {@code Instant} counted from 0001-01-01 (a new world starts there): day 1 is that day. */
-    static final long YEAR_ONE_MS = java.time.Instant.parse("0001-01-01T00:00:00Z").toEpochMilli();
+    /**
+     * Hytale's day. Its world clock is an {@code Instant} counted from 0001-01-01 (a new world starts there), so day 1
+     * is that day; dusk is sunrise plus the daytime.
+     */
+    static final class Day {
+        static final long YEAR_ONE_MS = java.time.Instant.parse("0001-01-01T00:00:00Z").toEpochMilli();
+        static final WorldClock CLOCK = new WorldClock(YEAR_ONE_MS, WorldTimeResource.SECONDS_PER_DAY * 1000L,
+                WorldTimeResource.SUNRISE_SECONDS * 1000L,
+                (WorldTimeResource.SUNRISE_SECONDS + (long) WorldTimeResource.DAYTIME_SECONDS) * 1000L);
+    }
 
     @Override
     public String worldTimeText(long worldMs) {
-        return worldTimeText(worldMs, daySeconds());
-    }
-
-    /** "world day 2, 22:12": the day counted from the world's start, and the time of day on its clock. */
-    static String worldTimeText(long worldMs, long daySeconds) {
-        long dayMs = daySeconds * 1000L;
-        long since = worldMs - YEAR_ONE_MS;
-        long day = Math.floorDiv(since, dayMs) + 1;
-        long minuteOfDay = Math.floorMod(since, dayMs) * 1440 / dayMs;
-        return String.format(java.util.Locale.ROOT, "world day %d, %02d:%02d", day, minuteOfDay / 60, minuteOfDay % 60);
+        return Day.CLOCK.text(worldMs);
     }
 
     public long worldTimeAt(String targetId, String point, int days) {
-        long now = worldTime(targetId);
-        long dayMs = daySeconds() * 1000L;
-        if (point == null) return now + days * dayMs;
-        long at;
-        switch (point) {
-            case "dawn":
-                at = WorldTimeResource.SUNRISE_SECONDS * 1000L;
-                break;
-            case "dusk":
-                at = (WorldTimeResource.SUNRISE_SECONDS + (long) WorldTimeResource.DAYTIME_SECONDS) * 1000L;
-                break;
-            default:
-                at = dayMs; // end_of_day: midnight
-                break;
-        }
-        at = at % dayMs;
-        long tod = Math.floorMod(now, dayMs);
-        long wait = at > tod ? at - tod : dayMs - tod + at;
-        return now + wait;
+        return Day.CLOCK.next(worldTime(targetId), point, days);
+    }
+
+    @Override
+    public long seed() {
+        return System.nanoTime();
     }
 
     public double statMax(String targetId, String stat) {

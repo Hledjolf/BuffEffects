@@ -3,10 +3,10 @@
 val hytaleServerJar = (findProperty("hytaleServerJar") as String?)
     ?: "${System.getenv("APPDATA")}/Hytale/install/release/package/game/latest/Server/HytaleServer.jar"
 
-// CommandDeck's condition library API (hledjolf.conditions.api), compile-only: at run time it comes from
-// CommandDeck's own jar (1.2.0 or later), which BuffEffects requires.
+// CommandDeck's condition library, power and bonus APIs, compile-only: at run time they come from CommandDeck's own
+// jar. BuffEffects requires 1.3.0 or later; the bonus API is there from 1.4.1.
 val commandDeckJar = (findProperty("commandDeckJar") as String?)
-    ?: "${System.getenv("APPDATA")}/Hytale/UserData/Mods/CommandDeck-1.2.0.jar"
+    ?: "${System.getenv("APPDATA")}/Hytale/UserData/Mods/CommandDeck-1.4.1.jar"
 
 dependencies {
     "implementation"(project(":core"))

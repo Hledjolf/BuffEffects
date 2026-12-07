@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -44,9 +45,9 @@ public final class EffectLoader {
      * The power check's inputs. {@code enforced} is false in 1.0: ratings are shown, and nothing is switched
      * off for being above the curve (effects.md section 11). The 1.1 power check sets it.
      */
-    public record PowerCheck(double maxStepsPerEffect, Set<String> optedInEffects, Set<String> optedInMods, boolean enforced) {
-        public PowerCheck(double maxStepsPerEffect, Set<String> optedInEffects, Set<String> optedInMods) {
-            this(maxStepsPerEffect, optedInEffects, optedInMods, false);
+    public record PowerCheck(double maxPointsPerEffect, Set<String> optedInEffects, Set<String> optedInMods, boolean enforced) {
+        public PowerCheck(double maxPointsPerEffect, Set<String> optedInEffects, Set<String> optedInMods) {
+            this(maxPointsPerEffect, optedInEffects, optedInMods, false);
         }
 
         public boolean optedIn(EffectDef d) {
@@ -56,6 +57,23 @@ public final class EffectLoader {
 
     /** Everything that loaded, by full id, and every finding. */
     public record LoadedSet(Map<String, Loaded> effects, List<Issue> issues) {
+        /** Every condition these effects use on {@code game}: ends_when (the effect's and its binding's) and message variants. */
+        public List<Object> conditions(String game) {
+            List<Object> out = new ArrayList<>();
+            for (Loaded l : effects.values()) {
+                EffectDef d = l.def();
+                if (d.endsWhen() != null) out.add(d.endsWhen());
+                Binding b = d.binding(game);
+                if (b != null && b.endsWhen() != null) out.add(b.endsWhen());
+                for (Part p : d.partsOn(game)) {
+                    if (!p.type().equals("message") || !(p.fields().get("variants") instanceof List)) continue;
+                    for (Object v : (List<?>) p.fields().get("variants")) {
+                        if (v instanceof Map && ((Map<?, ?>) v).get("if") != null) out.add(((Map<?, ?>) v).get("if"));
+                    }
+                }
+            }
+            return out;
+        }
     }
 
     public static LoadedSet load(Collection<Sidecar> sidecars, Collection<OverrideFile> overrides, Set<String> installedMods,
@@ -108,21 +126,21 @@ public final class EffectLoader {
                 st = Status.DORMANT;
                 why = dormantWhy;
             } else if (!rating.isUnrated() && !rating.isCosmetic()
-                    && (rating.cliff() || rating.steps() > check.maxStepsPerEffect()) && !optedIn) {
-                String above = rating.cliff() ? "rated as a cliff (" + rating.note() + ")" : "rated " + round(rating.steps()) + " steps, above " + round(check.maxStepsPerEffect());
+                    && (rating.cliff() || rating.points() > check.maxPointsPerEffect()) && !optedIn) {
+                String above = rating.cliff() ? "rated as a cliff (" + rating.note() + ")" : "rated " + Power.shown(rating.steps()) + ", above " + Math.round(check.maxPointsPerEffect());
                 if (check.enforced()) {
                     st = Status.EXCESSIVE;
                     why = above;
                     issues.add(Issue.log("excessive", null, d.fullId(), null, why + ": off until an operator opts in (/bfx optin " + d.fullId() + ")"));
                 } else {
-                    // 1.0: ratings are shown, not enforced (effects.md section 11). The power check is 1.1's.
-                    issues.add(Issue.log("above_curve", null, d.fullId(), null, above + ": shown only; BuffEffects 1.0 doesn't switch effects off"));
+                    // Ratings are shown, not enforced, until the power check is switched on (effects.md section 11).
+                    issues.add(Issue.log("above_curve", null, d.fullId(), null, above + ": shown only, the effect stays on"));
                 }
             }
             if (rating.isUnrated()) {
                 issues.add(Issue.log("unrated", null, d.fullId(), null, "unrated (" + rating.note() + ")"));
             } else {
-                String shown = rating.isCosmetic() ? "cosmetic" : rating.cliff() ? "a cliff (" + rating.note() + ")" : round(rating.steps()) + " steps";
+                String shown = rating.isCosmetic() ? "cosmetic" : rating.cliff() ? "a cliff (" + rating.note() + ")" : Power.shown(rating.steps());
                 issues.add(Issue.log("rated", null, d.fullId(), null, "rated " + shown + (rating.flags().isEmpty() ? "" : ", flags " + new java.util.TreeSet<>(rating.flags()))));
             }
             out.put(d.fullId(), new Loaded(d, st, why, rating, overridden.containsKey(d.fullId()), optedIn));
@@ -131,7 +149,7 @@ public final class EffectLoader {
         Map<String, List<String>> byAsset = new LinkedHashMap<>();
         for (Loaded l : out.values()) {
             String a = game.assetName(l.def().fullId());
-            if (a != null) byAsset.computeIfAbsent(a.toLowerCase(), k -> new ArrayList<>()).add(l.def().fullId());
+            if (a != null) byAsset.computeIfAbsent(a.toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(l.def().fullId());
         }
         for (Map.Entry<String, List<String>> e : byAsset.entrySet()) {
             if (e.getValue().size() < 2) continue;
@@ -147,10 +165,6 @@ public final class EffectLoader {
             if (l != null) out.put(e.getKey(), new Loaded(l.def(), Status.DISABLED, "disabled by a server override", l.rating(), true, l.optedIn()));
         }
         return new LoadedSet(out, issues);
-    }
-
-    private static String round(double v) {
-        return String.valueOf(Math.round(v * 100) / 100.0);
     }
 
     /**

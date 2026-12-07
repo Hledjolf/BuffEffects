@@ -4,9 +4,8 @@ import buffeffects.core.format.EffectDef;
 import buffeffects.core.format.NativeEffect;
 import buffeffects.core.format.Part;
 import buffeffects.core.format.Vocabulary;
+import buffeffects.core.json.Dec;
 import java.lang.reflect.Field;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -404,7 +403,7 @@ final class NativeTranslator {
         return o instanceof Number ? ((Number) o).doubleValue() : fallback;
     }
 
-    static BigDecimal bd(double v) {
-        return BigDecimal.valueOf(v).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros();
+    static Dec bd(double v) {
+        return Dec.of(v).rounded(3);
     }
 }

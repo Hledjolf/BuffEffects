@@ -1,6 +1,7 @@
 package buffeffects.hytale;
 
 import buffeffects.api.BuffEffects;
+import buffeffects.core.bonus.BonusRules;
 import buffeffects.core.engine.Conditions.Tri;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -20,7 +21,7 @@ import java.util.function.Consumer;
  * registers {@code buffeffects.has_effect} and {@code buffeffects.stacks}, and evaluates the {@code ends_when}
  * and message {@code variants} conditions the game doesn't check natively.
  * <p>
- * Only loaded when the library's classes are there (CommandDeck {@code >= 1.2.0}); {@link HytaleConditions}
+ * Only loaded when the library's classes are there (CommandDeck {@code >= 1.3.0}); {@link HytaleConditions}
  * checks first, so without CommandDeck this class is never touched.
  */
 final class LibraryBridge {
@@ -48,16 +49,17 @@ final class LibraryBridge {
     void register(BuffEffects api) {
         report(lib.registerType(new TypeRegistration("buffeffects.has_effect", OWNER,
                 "{\"type\":\"object\",\"required\":[\"type\",\"effect\"],\"properties\":{\"type\":{\"const\":\"buffeffects.has_effect\"},"
-                        + "\"subject\":{\"type\":\"string\"},\"effect\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+                        + "\"subject\":{\"type\":\"string\"},\"effect\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"active\":{\"type\":\"boolean\"}},"
+                        + "\"additionalProperties\":false}",
                 (c, ctx) -> hasEffect(api, c, ctx),
-                "The subject carries an effect: buffeffects:<mod id>/<id> for an ecosystem effect, hytale:<id> for the game's own. With source, only applications from that source id")),
+                "The subject carries an effect: buffeffects:<mod id>/<id> for an ecosystem effect, hytale:<id> for the game's own. With source, only applications from that source id. With active, not while it's held back by its stacking category")),
                 "buffeffects.has_effect");
         report(lib.registerType(new TypeRegistration("buffeffects.stacks", OWNER,
                 "{\"type\":\"object\",\"required\":[\"type\",\"effect\",\"op\",\"value\"],\"properties\":{\"type\":{\"const\":\"buffeffects.stacks\"},"
                         + "\"subject\":{\"type\":\"string\"},\"effect\":{\"type\":\"string\"},\"op\":{\"enum\":[\"eq\",\"ne\",\"lt\",\"le\",\"gt\",\"ge\"]},"
-                        + "\"value\":{\"type\":\"integer\"}},\"additionalProperties\":false}",
+                        + "\"value\":{\"type\":\"integer\"},\"active\":{\"type\":\"boolean\"}},\"additionalProperties\":false}",
                 (c, ctx) -> stacks(api, c, ctx),
-                "The number of stacks of an effect on the subject compares as given")),
+                "The number of stacks of an effect on the subject compares as given. With active, only stacks not held back by their stacking category")),
                 "buffeffects.stacks");
     }
 
@@ -92,7 +94,9 @@ final class LibraryBridge {
         String effect = effectRef(c.string("effect"));
         if (target == null || effect == null) return unknown("subject or effect not resolved");
         Boolean b = api.has(target, effect, c.string("source"));
-        return b == null ? unknown("the subject isn't loaded") : answer(Answer.of(b));
+        if (b == null) return unknown("the subject isn't loaded");
+        if (b && Boolean.TRUE.equals(c.bool("active")) && c.string("source") == null) b = BonusRules.stacks(api, target, effect, true) > 0;
+        return answer(Answer.of(b));
     }
 
     private static Evaluation stacks(BuffEffects api, JsonObjectView c, Context ctx) {
@@ -101,7 +105,7 @@ final class LibraryBridge {
         BigDecimal v = c.number("value");
         if (target == null || effect == null || v == null) return unknown("subject, effect or value not resolved");
         if (api.has(target, effect, null) == null) return unknown("the subject isn't loaded");
-        int n = api.stacks(target, effect);
+        int n = BonusRules.stacks(api, target, effect, Boolean.TRUE.equals(c.bool("active")));
         int cmp = Integer.compare(n, v.intValue());
         String op = c.string("op") == null ? "eq" : c.string("op");
         boolean r = switch (op) {

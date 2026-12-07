@@ -2,6 +2,20 @@
 
 Newest first.
 
+## 1.1.0 (2026-12-06), Hytale 0.7.7
+
+- New in the effect format (1.2): the "bonus" part. An effect can give its bearer a CommandDeck bonus, such as more of everything their kills and harvests drop. With "per_stack" it counts once per stack. In one stacking category only the effect that counts gives its bonus; between equally rated effects, such as two fortune potions, the larger bonus counts. It needs CommandDeck 1.4.1; on an older one the rest of the effect works. The editor window has it under "Bonuses".
+- Requires CommandDeck 1.3.0 or later.
+- Ratings come from CommandDeck, so every mod rates an effect the same way. They're shown in points on the shared power scale instead of steps (one step is about 97 points). Physical hits and physical damage over time rate lower than before, because the reference enemy resists some of them. Ratings are still shown only: no effect is switched off for its rating.
+- The rating caps in the settings are in points too: 194 per effect and 291 in total. Values you changed are converted.
+- Conditions on an effect (ends_when, message variants) can be about an NPC that carries it, not only a player.
+- Fixed: removing an effect while its bearer was offline could leave them intangible or lit after a later effect of that kind ended. A maximum-health multiplier cleared by death could also stay, if another effect was kept through it.
+- Fixed: the effects window could disconnect a player who opened another window right after typing in it.
+- Fixed: on a server whose system language is Turkish, the effects window could save an effect's "ignore" rule misspelled.
+- Fixed: stacks of one effect could count as one.
+  - Regeneration and instant healing from stacks merged: three stacks of +1 a second gave +1, not +3. Two different effects with exactly the same regeneration merged too, and when one ended, the other's stopped.
+  - Other parts merged when stacks were applied in quick succession, and again after a login or a respawn: three stacks of +10 maximum health gave +10. Multipliers of maximum health, stamina or mana weren't affected.
+
 ## 1.0.2 (2026-12-04), Hytale 0.7.7
 
 - Fixed: an effect that ends by a condition (such as a holiday's spirit, which ends when the holiday does) could be refused the next time it was applied, until the server restarted. The condition is now checked afresh when the effect is applied.

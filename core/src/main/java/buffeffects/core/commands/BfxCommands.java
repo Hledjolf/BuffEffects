@@ -11,6 +11,8 @@ import buffeffects.api.RemoveResult;
 import buffeffects.api.Selector;
 import buffeffects.core.engine.Engine;
 import buffeffects.core.engine.Settings;
+import buffeffects.core.text.Scan;
+import buffeffects.core.rating.Power;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -48,7 +50,7 @@ public final class BfxCommands {
     }
 
     public List<String> run(String personId, String personName, String argLine) {
-        String[] a = argLine == null || argLine.isBlank() ? new String[0] : argLine.trim().split("\\s+");
+        String[] a = argLine == null ? new String[0] : Scan.words(argLine).toArray(new String[0]);
         String sub = a.length == 0 ? "editor" : a[0].toLowerCase(Locale.ROOT);
         try {
             switch (sub) {
@@ -141,8 +143,8 @@ public final class BfxCommands {
         out.add(i.effect() + ": " + i.name() + (i.harmful() ? " (harmful)" : ""));
         if (i.description() != null) out.add("  " + i.description());
         out.add("  status: " + i.status() + (i.statusWhy() != null ? " (" + i.statusWhy() + ")" : "") + "; games: " + String.join(", ", i.games()));
-        String power = i.cosmetic() ? "cosmetic" : !i.rated() ? "unrated" : i.cliff() ? "cliff (unbounded)" : i.derivedSteps() + " steps";
-        out.add("  power: " + power + (i.declaredPower() != null ? ", declared " + i.declaredPower() : "")
+        String power = i.cosmetic() ? "cosmetic" : !i.rated() ? "unrated" : i.cliff() ? "cliff (unbounded)" : Power.shown(i.derivedSteps());
+        out.add("  power: " + power + (i.declaredPower() != null ? ", declared " + Power.shown(i.declaredPower()) : "")
                 + (i.flags().isEmpty() ? "" : "; flags: " + String.join(", ", i.flags().stream().sorted().toList()))
                 + (i.optedIn() ? "; opted in" : "") + (i.overridden() ? "; overridden by this server" : ""));
         return out;

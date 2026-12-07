@@ -1,6 +1,7 @@
 package buffeffects.api;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * {@code apply}'s answer (api.md section 2). Applied: the application id, what was used, how it combined.
@@ -24,7 +25,7 @@ public record ApplyResult(boolean applied, String applicationId, Double duration
     public String line() {
         if (!applied) return "refused " + code + ": " + message;
         String d = durationSeconds == null ? "no run-time limit" : trim(durationSeconds) + " s";
-        return "applied (" + how.name().toLowerCase() + ", " + d + (strength != 1.0 ? ", strength " + trim(strength) : "") + ")"
+        return "applied (" + how.name().toLowerCase(Locale.ROOT) + ", " + d + (strength != 1.0 ? ", strength " + trim(strength) : "") + ")"
                 + (droppedParts.isEmpty() ? "" : ", dropped here: " + String.join(", ", droppedParts));
     }
 

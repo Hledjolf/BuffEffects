@@ -212,7 +212,7 @@ public final class EditorModel {
         Rating r = Power.rate(def, profile.name(), natives, def.strengthBounds().max(), Power.ratedSeconds(def), rater);
         Settings s = engine.settings();
         boolean optedIn = s.optedInEffects.contains(def.fullId()) || s.optedInMods.contains(def.mod());
-        boolean excessive = !r.isUnrated() && !r.isCosmetic() && !optedIn && (r.cliff() || r.steps() > s.maxStepsPerEffect + 1e-9);
+        boolean excessive = !r.isUnrated() && !r.isCosmetic() && !optedIn && (r.cliff() || r.points() > s.maxPointsPerEffect);
         return new Preview(issues, def, r, excessive, caps(def, r, s));
     }
 
@@ -237,7 +237,7 @@ public final class EditorModel {
         }
         if (stun && !def.has("intangible") && secs > s.stunMaxSeconds + 1e-9) out.add("flag.stun");
         if (root && secs > s.rootMaxSeconds + 1e-9) out.add("flag.root");
-        if (r != null && !r.isUnrated() && !r.isCosmetic() && (r.cliff() || r.steps() > s.maxStepsPerEffect + 1e-9)) out.add("steps.effect");
+        if (r != null && !r.isUnrated() && !r.isCosmetic() && (r.cliff() || r.points() > s.maxPointsPerEffect)) out.add("steps.effect");
         return out;
     }
 

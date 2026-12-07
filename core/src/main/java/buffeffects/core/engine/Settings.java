@@ -25,12 +25,12 @@ public final class Settings {
     public double stunMaxSeconds = 3;
     public double rootMaxSeconds = 5;
     public boolean diminishingReturns = true;
-    // Caps: rating
-    public double maxStepsPerEffect = 2;
-    public double maxStepsTotal = 3;
+    // Caps: rating, in points on the power scale (2 and 3 steps)
+    public double maxPointsPerEffect = 194;
+    public double maxPointsTotal = 291;
     public boolean separateNpcValues = false;
-    public double maxStepsPerEffectNpcs = 2;
-    public double maxStepsTotalNpcs = 3;
+    public double maxPointsPerEffectNpcs = 194;
+    public double maxPointsTotalNpcs = 291;
     // Regeneration
     public boolean capRegen = true;
     // Messages
@@ -56,11 +56,11 @@ public final class Settings {
         m.put("StunMaxSeconds", stunMaxSeconds);
         m.put("RootMaxSeconds", rootMaxSeconds);
         m.put("DiminishingReturns", diminishingReturns);
-        m.put("MaxStepsPerEffect", maxStepsPerEffect);
-        m.put("MaxStepsTotal", maxStepsTotal);
+        m.put("MaxPointsPerEffect", maxPointsPerEffect);
+        m.put("MaxPointsTotal", maxPointsTotal);
         m.put("SeparateNpcValues", separateNpcValues);
-        m.put("MaxStepsPerEffectNpcs", maxStepsPerEffectNpcs);
-        m.put("MaxStepsTotalNpcs", maxStepsTotalNpcs);
+        m.put("MaxPointsPerEffectNpcs", maxPointsPerEffectNpcs);
+        m.put("MaxPointsTotalNpcs", maxPointsTotalNpcs);
         m.put("CapRegen", capRegen);
         m.put("MessagesEnabled", messagesEnabled);
         m.put("GenericWearOff", genericWearOff);
@@ -87,11 +87,11 @@ public final class Settings {
         s.stunMaxSeconds = num(m, "StunMaxSeconds", s.stunMaxSeconds);
         s.rootMaxSeconds = num(m, "RootMaxSeconds", s.rootMaxSeconds);
         s.diminishingReturns = bool(m, "DiminishingReturns", s.diminishingReturns);
-        s.maxStepsPerEffect = num(m, "MaxStepsPerEffect", s.maxStepsPerEffect);
-        s.maxStepsTotal = num(m, "MaxStepsTotal", s.maxStepsTotal);
+        s.maxPointsPerEffect = points(m, "MaxPointsPerEffect", "MaxStepsPerEffect", s.maxPointsPerEffect);
+        s.maxPointsTotal = points(m, "MaxPointsTotal", "MaxStepsTotal", s.maxPointsTotal);
         s.separateNpcValues = bool(m, "SeparateNpcValues", s.separateNpcValues);
-        s.maxStepsPerEffectNpcs = num(m, "MaxStepsPerEffectNpcs", s.maxStepsPerEffectNpcs);
-        s.maxStepsTotalNpcs = num(m, "MaxStepsTotalNpcs", s.maxStepsTotalNpcs);
+        s.maxPointsPerEffectNpcs = points(m, "MaxPointsPerEffectNpcs", "MaxStepsPerEffectNpcs", s.maxPointsPerEffectNpcs);
+        s.maxPointsTotalNpcs = points(m, "MaxPointsTotalNpcs", "MaxStepsTotalNpcs", s.maxPointsTotalNpcs);
         s.capRegen = bool(m, "CapRegen", s.capRegen);
         s.messagesEnabled = bool(m, "MessagesEnabled", s.messagesEnabled);
         s.genericWearOff = bool(m, "GenericWearOff", s.genericWearOff);
@@ -99,6 +99,20 @@ public final class Settings {
         s.disabledMods = strings(m.get("DisabledMods"));
         s.logDays = (int) num(m, "LogDays", s.logDays);
         return s;
+    }
+
+    /** A rating cap in points. A config file from before 1.1 has it in steps, under its old key. */
+    private static double points(Map<?, ?> m, String key, String stepsKey, double d) {
+        if (!(m.get(key) instanceof Number) && m.get(stepsKey) instanceof Number) {
+            return Math.round(((Number) m.get(stepsKey)).doubleValue() * buffeffects.core.rating.Power.POINTS_PER_STEP);
+        }
+        return num(m, key, d);
+    }
+
+    /** Whether a config file has the rating caps in steps, as before 1.1: it's then written again in points. */
+    public static boolean isOld(Map<?, ?> m) {
+        return m.containsKey("MaxStepsPerEffect") || m.containsKey("MaxStepsTotal") || m.containsKey("MaxStepsPerEffectNpcs")
+                || m.containsKey("MaxStepsTotalNpcs");
     }
 
     private static double num(Map<?, ?> m, String k, double d) {
@@ -117,12 +131,12 @@ public final class Settings {
         return out;
     }
 
-    public double stepsPerEffect(TargetInfo.Kind kind) {
-        return separateNpcValues && kind == TargetInfo.Kind.NPC ? maxStepsPerEffectNpcs : maxStepsPerEffect;
+    public double pointsPerEffect(TargetInfo.Kind kind) {
+        return separateNpcValues && kind == TargetInfo.Kind.NPC ? maxPointsPerEffectNpcs : maxPointsPerEffect;
     }
 
-    public double stepsTotal(TargetInfo.Kind kind) {
-        return separateNpcValues && kind == TargetInfo.Kind.NPC ? maxStepsTotalNpcs : maxStepsTotal;
+    public double pointsTotal(TargetInfo.Kind kind) {
+        return separateNpcValues && kind == TargetInfo.Kind.NPC ? maxPointsTotalNpcs : maxPointsTotal;
     }
 
     public double maxResist(TargetInfo.Kind kind) {

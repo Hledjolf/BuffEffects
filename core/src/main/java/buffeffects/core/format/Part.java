@@ -1,6 +1,6 @@
 package buffeffects.core.format;
 
-import java.math.BigDecimal;
+import buffeffects.core.json.Dec;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -64,7 +64,7 @@ public record Part(String type, boolean required, Map<String, Object> fields) {
         Map<String, Object> m = new LinkedHashMap<>(fields);
         double v = num(f, 0);
         double nv = type.equals("outgoing") ? 1 + (v - 1) * strength : v * strength;
-        m.put(f, BigDecimal.valueOf(nv).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros());
+        m.put(f, Dec.of(nv).rounded(3));
         return new Part(type, required, m);
     }
 }

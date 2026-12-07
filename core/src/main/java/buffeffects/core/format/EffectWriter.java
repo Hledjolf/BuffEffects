@@ -3,6 +3,7 @@ package buffeffects.core.format;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -24,7 +25,7 @@ public final class EffectWriter {
         if (!d.tags().isEmpty()) m.put("tags", new ArrayList<>(d.tags()));
         if (!d.cureTags().isEmpty()) m.put("cure_tags", new ArrayList<>(d.cureTags()));
         m.put("duration", duration(d.duration()));
-        if (d.reapply() != EffectDef.Reapply.REFRESH) m.put("reapply", d.reapply().name().toLowerCase());
+        if (d.reapply() != EffectDef.Reapply.REFRESH) m.put("reapply", d.reapply().name().toLowerCase(Locale.ROOT));
         if (d.stackingCategory() != null || d.reapply() == EffectDef.Reapply.STACK) {
             Map<String, Object> s = new LinkedHashMap<>();
             if (d.stackingCategory() != null) s.put("category", d.stackingCategory());
@@ -50,7 +51,7 @@ public final class EffectWriter {
             for (String r : d.immuneIf()) refs.add(r.startsWith(d.mod() + "/") ? r.substring(d.mod().length() + 1) : r);
             m.put("immune_if", refs);
         }
-        if (d.onDeath() != EffectDef.OnDeath.CLEAR) m.put("on_death", d.onDeath().name().toLowerCase());
+        if (d.onDeath() != EffectDef.OnDeath.CLEAR) m.put("on_death", d.onDeath().name().toLowerCase(Locale.ROOT));
         if (d.declaredPower() != null) m.put("power", d.declaredPower());
         if (d.permission() != null && !d.permission().equals(EffectsFormat.defaultPermission(d.mod(), d.id()))) {
             m.put("permission", d.permission());

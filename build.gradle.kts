@@ -2,7 +2,7 @@
 // core/ is plain Java compiled for Java 17; adapters/hytale/ is the Hytale plugin, on the game's own Java.
 plugins { base }
 
-version = "1.0.2"
+version = "1.1.0"
 
 subprojects {
     version = rootProject.version

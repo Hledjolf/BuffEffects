@@ -30,8 +30,9 @@ import org.bson.BsonDocument;
  * {@code __s<percent>} for a strength other than 1, {@code __n<k>} for stack k (one id can't stack on
  * Hytale), and {@code __ns} without its shape (while another holds the model slot);</li>
  * <li>{@code ..._OnApply}, {@code ..._OnRemove} the one-shot looks;</li>
- * <li>{@code BFX_Heal_I_<stat>_<P|A><amount>} instant heals and {@code BFX_Heal_R_<stat>_<P|A><amount>_I<ms>}
- * regeneration (quantized: whole percents, intervals in 0.25 s steps);</li>
+ * <li>{@code ..._Instant<part>} and {@code ..._Regen<part>} instant heals and regeneration, by the part's
+ * place in the list, with the same {@code __s} and {@code __n} (quantized: whole percents, intervals in
+ * 0.25 s steps);</li>
  * <li>{@code BFX_SeeThrough_<percent>} the see-through model VFX.</li>
  * </ul>
  * Must not run on a world thread (asset loading may wait on it).
@@ -54,12 +55,15 @@ final class Assets {
         return "BFX_" + sanitize(d.fullId());
     }
 
+    /** The end of an asset's id for a stack slot and a (quantized) strength; empty for the first slot at 1. */
+    private static String variant(int slot, double strength) {
+        long pct = Math.round(strength * 100);
+        return (pct != 100 ? "__s" + pct : "") + (slot > 0 ? "__n" + slot : "");
+    }
+
     /** The main asset's id for a stack slot, a (quantized) strength and whether the shape is held back. */
     static String mainId(EffectDef d, int slot, double strength, boolean holdShape) {
-        StringBuilder b = new StringBuilder(baseId(d));
-        long pct = Math.round(strength * 100);
-        if (pct != 100) b.append("__s").append(pct);
-        if (slot > 0) b.append("__n").append(slot);
+        StringBuilder b = new StringBuilder(baseId(d)).append(variant(slot, strength));
         Binding bd = d.binding("hytale");
         if (holdShape && bd != null && bd.shape() != null) b.append("__ns");
         return b.toString();
@@ -127,7 +131,7 @@ final class Assets {
         Binding b = d.binding("hytale");
         for (Part p : d.partsOn("hytale")) {
             if (p.type().equals("stat") && "multiply".equals(p.str("op"))) continue; // one combined modifier per target (HytalePort)
-            if (!List.of("message", "intangible", "instant", "regen", "hit").contains(p.type())) return true;
+            if (!List.of("message", "intangible", "instant", "regen", "hit", "bonus").contains(p.type())) return true;
         }
         return b != null && (b.icon() != null || !b.whileActive().isEmpty() || b.shape() != null);
     }
@@ -281,7 +285,7 @@ final class Assets {
                     m.put("Invulnerable", true);
                     break;
                 default:
-                    break; // intangible, instant, regen, hit, message: not in the main asset
+                    break; // intangible, instant, regen, hit, message, bonus: not in the main asset
             }
         }
         // The real length goes in at each addEffect. The asset's Duration is what the client gets as the
@@ -323,31 +327,30 @@ final class Assets {
 
     // ----------------------------------------------------------------------------------------- heals
 
-    /** The heal variant for an {@code instant} or {@code regen} part at a strength; registered if needed. */
-    String ensureHeal(Part p0, double strength) {
-        Part p = p0.scaled(strength);
+    /**
+     * The heal asset for an effect's {@code instant} or {@code regen} part, at a stack slot and a strength;
+     * registered if needed. Each effect, part and stack slot has its own: the game keeps one of each asset on
+     * an entity, so a shared one would heal once for all of them, and end for all of them with the first.
+     */
+    String ensureHeal(EffectDef d, int part, int slot, double strength) {
+        Part p = d.partsOn("hytale").get(part).scaled(strength);
         boolean pct = "percent".equals(p.str("unit"));
         double amt = p.num("amount", 0);
         amt = pct ? Math.round(amt) : round(amt);
-        String a = (pct ? "P" : "A") + BigDecimal.valueOf(amt).stripTrailingZeros().toPlainString().replace('.', 'd').replace('-', 'm');
-        String stat = stat(p.str("stat"));
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("StatModifiers", Map.of(stat, amt));
+        m.put("StatModifiers", Map.of(stat(p.str("stat")), amt));
         m.put("ValueType", pct ? "Percent" : "Absolute");
         m.put("OverlapBehavior", "Overwrite");
-        String id;
-        if (p.type().equals("instant")) {
-            id = "BFX_Heal_I_" + sanitize(stat) + "_" + a;
+        boolean instant = p.type().equals("instant");
+        if (instant) {
             m.put("Duration", 0.1);
             m.put("DamageCalculatorCooldown", 0);
         } else {
             long ms = Math.max(250, Math.round(p.num("interval", 1) * 4) * 250);
-            id = "BFX_Heal_R_" + sanitize(stat) + "_" + a + "_I" + ms;
             m.put("Duration", 1.0);
             m.put("DamageCalculatorCooldown", ms / 1000.0);
         }
-        if (has(id)) return id;
-        return registerEffect(id, m) ? id : null;
+        return ensure(baseId(d) + (instant ? "_Instant" : "_Regen") + part + variant(slot, strength), m);
     }
 
     /** Registers everything an effect needs at strength 1 (startup and reload). */
@@ -360,6 +363,11 @@ final class Assets {
         }
         ensureLook(d, true);
         ensureLook(d, false);
-        for (Part p : d.partsOn("hytale")) if (p.type().equals("instant") || p.type().equals("regen")) ensureHeal(p, 1.0);
+        List<Part> parts = d.partsOn("hytale");
+        for (int i = 0; i < parts.size(); i++) {
+            String type = parts.get(i).type();
+            if (!type.equals("instant") && !type.equals("regen")) continue;
+            for (int s = 0; s < Math.max(1, d.maxStacks()); s++) ensureHeal(d, i, s, 1.0);
+        }
     }
 }

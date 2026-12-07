@@ -10,17 +10,26 @@ import java.util.Set;
 
 /**
  * Prepares what the rater sees, and answers what BuffEffects decides without it: an effect that's only
- * looks, icons, shapes and messages is cosmetic; {@code intangible} (with its can't-attack) is cosmetic and
+ * looks, icons, shapes and messages is cosmetic; a {@code bonus} isn't rated, since its kind's cap holds it, but it isn't cosmetic either; {@code intangible} (with its can't-attack) is cosmetic and
  * flagged {@code escape} (decided 2026-11-05).
  */
 public final class Power {
+    /** Points on the power scale in one step (a factor of 1.25): 1000 times the base-10 logarithm of 1.25. */
+    public static final double POINTS_PER_STEP = 96.91001300805641;
+
     private Power() {
     }
 
-    /** Part types that are never rated (effects.md section 11). */
-    static final Set<String> UNRATED = Set.of("message", "intangible", "light");
+    /** What people see of a rating in steps: whole points with their sign ({@code +58 points}). */
+    public static String shown(double steps) {
+        long p = Math.round(steps * POINTS_PER_STEP);
+        return (p > 0 ? "+" : "") + p + (p == 1 || p == -1 ? " point" : " points");
+    }
 
-    /** The parts a rating counts: everything but messages, intangible and what intangible added. */
+    /** Part types that are never rated (effects.md section 11). */
+    static final Set<String> UNRATED = Set.of("message", "intangible", "light", "bonus");
+
+    /** The parts a rating counts: everything but messages, lights, bonuses, intangible and what intangible added. */
     public static List<Part> ratedParts(List<Part> parts) {
         List<Part> out = new ArrayList<>();
         for (Part p : parts) {
@@ -44,7 +53,7 @@ public final class Power {
         Set<String> flags = new HashSet<>();
         if (def.has("intangible")) flags.add("escape");
         if (rated.isEmpty()) {
-            flags.add("cosmetic");
+            if (all.stream().noneMatch(p -> p.type().equals("bonus"))) flags.add("cosmetic");
             return new Rating(0.0, false, flags);
         }
         if (rater == null) return Rating.unrated("no_rater");

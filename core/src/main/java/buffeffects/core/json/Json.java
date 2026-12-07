@@ -1,6 +1,5 @@
 package buffeffects.core.json;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,7 +8,7 @@ import java.util.Map;
 /**
  * A small JSON reader and writer, so the core needs no library and translates as it is.
  * Objects read as {@link LinkedHashMap} (key order kept), arrays as {@link ArrayList}, numbers as
- * {@link BigDecimal} (so the format's "at most 3 decimals" rule can be checked exactly), and
+ * {@link Dec} (so the format's "at most 3 decimals" rule can be checked exactly), and
  * true, false and null as {@link Boolean} and {@code null}.
  */
 public final class Json {
@@ -167,12 +166,12 @@ public final class Json {
         }
     }
 
-    private BigDecimal number() {
+    private Dec number() {
         int start = i;
         if (peek() == '-') i++;
         while (i < s.length() && "0123456789.eE+-".indexOf(s.charAt(i)) >= 0) i++;
         try {
-            return new BigDecimal(s.substring(start, i));
+            return Dec.parse(s.substring(start, i));
         } catch (NumberFormatException x) {
             i = start;
             throw err("bad number");
@@ -196,14 +195,16 @@ public final class Json {
             quote(b, (String) v);
         } else if (v instanceof Boolean) {
             b.append(v);
-        } else if (v instanceof BigDecimal) {
-            b.append(((BigDecimal) v).stripTrailingZeros().toPlainString());
+        } else if (v instanceof Dec) {
+            b.append(v);
         } else if (v instanceof Double || v instanceof Float) {
             double d = ((Number) v).doubleValue();
             if (Double.isNaN(d) || Double.isInfinite(d)) b.append("null");
-            else b.append(BigDecimal.valueOf(d).stripTrailingZeros().toPlainString());
-        } else if (v instanceof Number) {
+            else b.append(Dec.of(d));
+        } else if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
             b.append(((Number) v).longValue());
+        } else if (v instanceof Number) {
+            b.append(Dec.parse(v.toString())); // a caller's own number type, such as a BigDecimal
         } else if (v instanceof Map) {
             Map<?, ?> m = (Map<?, ?>) v;
             if (m.isEmpty()) {

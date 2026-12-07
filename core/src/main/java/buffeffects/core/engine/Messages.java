@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 
 /**
@@ -38,7 +37,7 @@ final class Messages {
      * Says what {@code d} has for moment {@code when} on application {@code a}. {@code genericWearOff} asks for
      * the generic line when the bearer gets no {@code expire} message of their own.
      */
-    void moment(Application a, EffectDef d, String when, int stacks, Settings s, Conditions cond, Random random, boolean genericWearOff) {
+    void moment(Application a, EffectDef d, String when, int stacks, Settings s, Conditions cond, Xorshift32 random, boolean genericWearOff) {
         if (!s.messagesEnabled || d == null) return;
         this.stacks = stacks;
         List<Planned> plan = plan(a, d, when, cond, s);
@@ -63,7 +62,7 @@ final class Messages {
      * {@code every} messages: run time accumulates per audience, and a line goes out each interval. The first
      * comes one interval after applying.
      */
-    void every(Application a, EffectDef d, long elapsedMs, int stacks, Settings s, Conditions cond, Random random) {
+    void every(Application a, EffectDef d, long elapsedMs, int stacks, Settings s, Conditions cond, Xorshift32 random) {
         if (!s.messagesEnabled || d == null) return;
         this.stacks = stacks;
         for (Part p : d.partsOn(port.game())) {
@@ -133,12 +132,12 @@ final class Messages {
     }
 
     /** One line at random, never the one picked last time for the same bearer, effect and moment. */
-    private String pick(Application a, String when, String to, List<String> lines, Random random) {
+    private String pick(Application a, String when, String to, List<String> lines, Xorshift32 random) {
         if (lines == null || lines.isEmpty()) return null;
         if (lines.size() == 1) return lines.get(0);
         String key = a.target + "|" + a.effect + "|" + when + "|" + to;
         Integer last = lastPick.get(key);
-        int k = random.nextInt(last == null ? lines.size() : lines.size() - 1);
+        int k = random.below(last == null ? lines.size() : lines.size() - 1);
         if (last != null && k >= last) k++;
         lastPick.put(key, k);
         return lines.get(k);

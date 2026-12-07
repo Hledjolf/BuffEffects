@@ -14,15 +14,17 @@ import buffeffects.core.format.GameProfile;
 import buffeffects.core.format.Issue;
 import buffeffects.core.format.NativeEffect;
 import buffeffects.core.format.Vocabulary;
+import buffeffects.core.json.Dec;
 import buffeffects.core.json.Json;
+import buffeffects.core.rating.Power;
 import buffeffects.core.rating.PowerRater.Rating;
+import buffeffects.core.text.Scan;
 import buffeffects.core.window.ViewOps.Child;
 import buffeffects.core.window.ViewOps.Entry;
 import buffeffects.core.window.ViewOps.Part;
 import buffeffects.core.window.ViewOps.Ref;
 import buffeffects.core.window.ViewOps.RowKind;
 import buffeffects.core.window.ViewOps.Trigger;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -125,6 +127,7 @@ public final class WindowModel {
             new String[] {"Movement and actions", "speed"}, new String[] {"Movement and actions", "knockback"},
             new String[] {"Movement and actions", "lock_movement"}, new String[] {"Movement and actions", "disable_actions"},
             new String[] {"Flags", "invulnerable"}, new String[] {"Flags", "intangible"}, new String[] {"Look", "light"},
+            new String[] {"Bonuses", "bonus"},
             new String[] {"Other", "message"});
 
     // -------------------------------------------------------------------------------------------- state
@@ -163,7 +166,7 @@ public final class WindowModel {
         this.viewerName = viewerName;
         this.permission = permission;
         test.put("target", viewer);
-        test.put("strength", BigDecimal.ONE);
+        test.put("strength", Dec.ONE);
     }
 
     public Tab tab() {
@@ -449,12 +452,7 @@ public final class WindowModel {
         if (i.cosmetic()) return "cosmetic" + flags;
         if (i.cliff()) return "a cliff (" + (i.ratingNote() == null ? "unbounded" : i.ratingNote()) + ")" + flags;
         if (!i.rated()) return "unrated (" + (i.ratingNote() == null ? "not settled" : i.ratingNote()) + ")" + flags;
-        return signed(i.derivedSteps()) + " steps" + flags + " (shown, not enforced in 1.0)";
-    }
-
-    private static String signed(Double d) {
-        if (d == null) return "?";
-        return (d > 0 ? "+" : "") + (Math.rint(d * 100) / 100.0);
+        return Power.shown(i.derivedSteps()) + flags + " (shown, not enforced)";
     }
 
     static String durationText(Object d) {
@@ -517,8 +515,7 @@ public final class WindowModel {
     }
 
     static String trim(Number n) {
-        BigDecimal d = n instanceof BigDecimal b ? b : new BigDecimal(n.toString());
-        return d.stripTrailingZeros().toPlainString();
+        return (n instanceof Dec d ? d : Dec.parse(n.toString())).toString();
     }
 
     private static String join(List<?> l) {
@@ -653,8 +650,8 @@ public final class WindowModel {
         if (r == null || r.isUnrated()) what = "unrated (" + (r == null || r.note() == null ? "not settled" : r.note()) + ")";
         else if (r.isCosmetic()) what = "cosmetic";
         else if (r.cliff()) what = "a cliff (" + r.note() + ")";
-        else what = signed(r.steps()) + " steps";
-        return "Power: " + what + flags + (p.excessive() ? " · above the curve (shown only in 1.0)" : "");
+        else what = Power.shown(r.steps());
+        return "Power: " + what + flags + (p.excessive() ? " · above the curve (shown only)" : "");
     }
 
     private static String capsLine(EditorModel.Preview p) {
@@ -731,6 +728,12 @@ public final class WindowModel {
             case "light" -> {
                 f.add(p(index, "Colour", Kind.TEXT, "color").hint("#RRGGBB"));
                 f.add(p(index, "Radius", Kind.NUMBER, "radius").hint("Blocks, 0 to 15 (most vanilla lights are 0: the colour carries the reach); the brightest light on a bearer wins"));
+            }
+            case "bonus" -> {
+                f.add(p(index, "Kind", Kind.TEXT, "kind").hint("core:loot_quantity (more of each drop), core:loot_extra_roll, or another mod's"));
+                f.add(p(index, "Value", Kind.NUMBER, "value").hint("0.25 is 25% more; negative is less"));
+                f.add(p(index, "Once per stack", Kind.BOOL, "per_stack").hint("Only for an effect that stacks"));
+                f.add(p(index, "Only for", Kind.JSON, "scope").hint("JSON: {\"source_kind\": [\"mob\"]} is creatures' drops only"));
             }
             case "message" -> {
                 f.add(p(index, "When", Kind.CHOICE, "when").asStructural().choices(entries("apply", "refresh", "expire", "cure", "remove", "death", "every")));
@@ -862,15 +865,13 @@ public final class WindowModel {
         switch (f.kind()) {
             case NUMBER:
                 try {
-                    BigDecimal d = new BigDecimal(s);
-                    return d.scale() <= 0 && d.abs().compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) < 0 ? (Object) d.longValueExact() : d;
-                } catch (NumberFormatException | ArithmeticException e) {
+                    Dec d = Dec.parse(s);
+                    return d.isLong() ? (Object) d.longValue() : d;
+                } catch (NumberFormatException e) {
                     return s;
                 }
             case LIST: {
-                List<Object> out = new ArrayList<>();
-                String sep = f.sep().trim();
-                for (String x : s.split(java.util.regex.Pattern.quote(sep))) if (!x.isBlank()) out.add(x.trim());
+                List<Object> out = new ArrayList<>(Scan.pieces(s, f.sep().trim()));
                 return out.isEmpty() ? null : out;
             }
             case JSON:
@@ -1215,22 +1216,26 @@ public final class WindowModel {
             }
             case "resist" -> {
                 p.put("cause", "fire");
-                p.put("amount", new BigDecimal("0.3"));
+                p.put("amount", Dec.parse("0.3"));
             }
             case "outgoing" -> {
                 p.put("cause", "physical");
-                p.put("multiplier", new BigDecimal("1.25"));
+                p.put("multiplier", Dec.parse("1.25"));
             }
             case "hit" -> {
                 p.put("cause", "fire");
                 p.put("amount", 10L);
             }
-            case "speed", "knockback" -> p.put("multiplier", new BigDecimal("1.2"));
+            case "speed", "knockback" -> p.put("multiplier", Dec.parse("1.2"));
             case "lock_movement" -> p.put("jump", true);
             case "disable_actions" -> p.put("actions", new ArrayList<>(List.of("attack")));
             case "light" -> {
                 p.put("color", "#FFE8B0");
                 p.put("radius", 8L);
+            }
+            case "bonus" -> {
+                p.put("kind", "core:loot_quantity");
+                p.put("value", Dec.parse("0.25"));
             }
             case "message" -> {
                 p.put("when", "apply");
@@ -1292,7 +1297,7 @@ public final class WindowModel {
                 if (n != null) {
                     draft.effect.put("harmful", n.harmful());
                     if (n.seconds() == null) draft.effect.put("duration", new LinkedHashMap<>(Map.of("infinite", true)));
-                    else draft.effect.put("duration", new LinkedHashMap<>(Map.of("seconds", BigDecimal.valueOf(n.seconds()).stripTrailingZeros())));
+                    else draft.effect.put("duration", new LinkedHashMap<>(Map.of("seconds", Dec.of(n.seconds()))));
                 }
                 savedJson = null;
                 tab = Tab.EDITOR;

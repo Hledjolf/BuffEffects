@@ -114,25 +114,25 @@
       "default": true,
       "restart": false
     },
-    "MaxStepsPerEffect": {
-      "label": "Max steps per effect",
+    "MaxPointsPerEffect": {
+      "label": "Max points per effect",
       "description": "Also the power curve: effects above it are off until an operator opts in (/bfx optin).",
       "section": "caps_rating",
       "type": "float",
       "min": 0,
-      "max": 20,
-      "step": 0.5,
-      "default": 2,
+      "max": 1940,
+      "step": 1,
+      "default": 194,
       "restart": false
     },
-    "MaxStepsTotal": {
-      "label": "Max steps in total on one target",
+    "MaxPointsTotal": {
+      "label": "Max points in total on one target",
       "section": "caps_rating",
       "type": "float",
       "min": 0,
-      "max": 40,
-      "step": 0.5,
-      "default": 3,
+      "max": 3880,
+      "step": 1,
+      "default": 291,
       "restart": false
     },
     "SeparateNpcValues": {
@@ -142,24 +142,24 @@
       "default": false,
       "restart": false
     },
-    "MaxStepsPerEffectNpcs": {
-      "label": "NPCs: max steps per effect",
+    "MaxPointsPerEffectNpcs": {
+      "label": "NPCs: max points per effect",
       "section": "caps_rating",
       "type": "float",
       "min": 0,
-      "max": 20,
-      "step": 0.5,
-      "default": 2,
+      "max": 1940,
+      "step": 1,
+      "default": 194,
       "restart": false
     },
-    "MaxStepsTotalNpcs": {
-      "label": "NPCs: max steps in total",
+    "MaxPointsTotalNpcs": {
+      "label": "NPCs: max points in total",
       "section": "caps_rating",
       "type": "float",
       "min": 0,
-      "max": 40,
-      "step": 0.5,
-      "default": 3,
+      "max": 3880,
+      "step": 1,
+      "default": 291,
       "restart": false
     },
     "CapRegen": {

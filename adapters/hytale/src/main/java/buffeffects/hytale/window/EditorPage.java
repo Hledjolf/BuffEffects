@@ -5,10 +5,12 @@ import buffeffects.core.window.WindowModel;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.protocol.packets.interface_.CustomPage;
 import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
 import com.hypixel.hytale.server.core.HytaleServer;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
+import com.hypixel.hytale.server.core.entity.entities.player.pages.PageManager;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
 import com.hypixel.hytale.server.core.ui.builder.UIEventBuilder;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -103,13 +105,7 @@ public final class EditorPage extends InteractiveCustomUIPage<EditorPage.NoEvent
             ScheduledFuture<?> old = pendingRedraw;
             if (old != null) old.cancel(false);
             String act = action;
-            pendingRedraw = HytaleServer.SCHEDULED_EXECUTOR.schedule(() -> {
-                UiOps later;
-                synchronized (model) {
-                    later = HytaleRenderer.render(model.deferredOps(act));
-                }
-                send(later);
-            }, TYPING_DELAY_MS, TimeUnit.MILLISECONDS);
+            pendingRedraw = HytaleServer.SCHEDULED_EXECUTOR.schedule(() -> redraw(act), TYPING_DELAY_MS, TimeUnit.MILLISECONDS);
             return;
         }
         send(ops);
@@ -123,14 +119,42 @@ public final class EditorPage extends InteractiveCustomUIPage<EditorPage.NoEvent
         super.onDismiss(ref, store);
     }
 
+    /** Typing paused: redraws what it changed, on the player's world thread, where pages open and close. */
+    private void redraw(String action) {
+        Ref<EntityStore> ref = playerRef.getReference();
+        if (closed || ref == null || !ref.isValid()) return;
+        buffeffects.hytale.Worlds.run(ref.getStore().getExternalData().getWorld(), () -> {
+            if (openPages() == null) return;
+            UiOps later;
+            synchronized (model) {
+                later = HytaleRenderer.render(model.deferredOps(action));
+            }
+            send(later);
+        });
+    }
+
+    /** The player's page manager while this is the page they have open, else null. On the world thread. */
+    private PageManager openPages() {
+        Ref<EntityStore> ref = playerRef.getReference();
+        if (closed || ref == null || !ref.isValid()) return null;
+        Player p = ref.getStore().getComponent(ref, Player.getComponentType());
+        return p != null && p.getPageManager().getCustomPage() == this ? p.getPageManager() : null;
+    }
+
+    /**
+     * Sends an update, on the world thread. The client gives it to whatever page is open, and disconnects on an
+     * element that page doesn't have, so it goes out in the same step as the check that this page is open. Never
+     * through {@code sendUpdate}, which only queues it: another page opening in between would get it.
+     */
     private void send(UiOps ops) {
-        // A late redraw must never land on another page the player opened since.
-        if (closed || ops == null || ops.isEmpty()) return;
+        if (ops == null || ops.isEmpty()) return;
+        PageManager pages = openPages();
+        if (pages == null) return;
         try {
             UICommandBuilder cmd = new UICommandBuilder();
             UIEventBuilder ev = new UIEventBuilder();
             UiTranslate.into(ops, cmd, ev);
-            sendUpdate(cmd, ev, false);
+            pages.updateLegacyCustomPage(new CustomPage(getClass().getName(), false, false, getLifetime(), cmd.getCommands(), ev.getEvents()));
         } catch (RuntimeException e) {
             log.accept("window update failed: " + e);
         }

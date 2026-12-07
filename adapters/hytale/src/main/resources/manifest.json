@@ -9,5 +9,5 @@
   "Main": "buffeffects.hytale.BuffEffectsPlugin",
   "ServerVersion": "*",
   "IncludesAssetPack": true,
-  "Dependencies": { "ModSettingsManager:ModSettingsManager": "*", "Hledjolf:CommandDeck": ">=1.2.0" }
+  "Dependencies": { "ModSettingsManager:ModSettingsManager": "*", "Hledjolf:CommandDeck": ">=1.3.0" }
 }

@@ -4,11 +4,11 @@
 
 Operators get the `/bfx` commands and an editor window, opened with `/bfx`, to browse every loaded effect, build new ones, test them on themselves, and see who carries what.
 
-Status: **1.0.2**. Tested on Hytale server **0.7.7**.
+Status: **1.1.0**. Tested on Hytale server **0.7.7**.
 
 Download: [CurseForge](https://www.curseforge.com/hytale/mods/buff-effects). Source and issues: [GitHub](https://github.com/Hledjolf/BuffEffects).
 
-*Requires [Mod Settings Manager](https://github.com/Hledjolf/ModSettingsManager) and [CommandDeck](https://github.com/Hledjolf/CommandDeck) 1.2.0 or later. Released alongside SpellCrafter 1.0 and CommandDeck 1.2.0.*
+*Requires [Mod Settings Manager](https://github.com/Hledjolf/ModSettingsManager) and [CommandDeck](https://github.com/Hledjolf/CommandDeck) 1.3.0 or later (1.4.1 or later for bonuses).*
 
 ## Features
 
@@ -21,7 +21,8 @@ Download: [CurseForge](https://www.curseforge.com/hytale/mods/buff-effects). Sou
 - **Stacking and refreshing.** Each effect says what applying it again does: refresh, extend, stack or ignore. Stacking categories keep, for example, two speed effects from piling up.
 - **Cures.** Cure every harmful effect, effects with a tag such as `poison`, or one effect by name.
 - **Caps the server owner sets.** Resistance per damage type (90% by default), how long invulnerable, stun and root can last, with diminishing returns on repeated stuns and roots, and regeneration. Every refusal names the cap. The game's own effects, applied by their id, keep their own values.
-- **Power ratings, shown.** Every effect is rated in steps of power, shown in the window and in `/bfx info`. In 1.0 the ratings are information only; nothing is switched off because of them.
+- **Luck and other bonuses.** An effect can give its bearer a bonus that CommandDeck adds up with everyone else's: more of everything their kills and harvests drop, an extra roll of a drop list, or a kind another mod adds. A fortune potion is one line. Needs CommandDeck 1.4.1.
+- **Power ratings, shown.** Every effect is rated in points on the shared power scale that CommandDeck keeps, so every mod rates an effect the same way, shown in the window and in `/bfx info`. The ratings are information only; nothing is switched off because of them.
 - **Logged.** Every application, removal and command is logged, with who did it and which mod asked.
 
 ## The editor window
@@ -35,8 +36,8 @@ Type `/bfx` (operators, and the owner of a singleplayer world). Four tabs:
 
 ## Install
 
-1. Install [Mod Settings Manager](https://github.com/Hledjolf/ModSettingsManager) and [CommandDeck](https://github.com/Hledjolf/CommandDeck) 1.2.0 or later.
-2. Put `BuffEffects-1.0.2.jar` in your server's `mods` folder (singleplayer: `%APPDATA%\Hytale\UserData\Mods\`).
+1. Install [Mod Settings Manager](https://github.com/Hledjolf/ModSettingsManager) and [CommandDeck](https://github.com/Hledjolf/CommandDeck) 1.3.0 or later.
+2. Put `BuffEffects-1.1.0.jar` in your server's `mods` folder (singleplayer: `%APPDATA%\Hytale\UserData\Mods\`).
 3. Type `/bfx`.
 
 BuffEffects itself ships no effects of its own: on its own it offers the game's effects and the ones you build in the window. Mods that use it bring their own.
@@ -75,7 +76,7 @@ The caps are visible and changeable only by the server owner and the people they
 
 - Hytale server **0.7.7**.
 - Dedicated servers and singleplayer.
-- Requires Mod Settings Manager and CommandDeck 1.2.0 or later.
+- Requires Mod Settings Manager and CommandDeck 1.3.0 or later (1.4.1 or later for bonuses).
 
 ## Known issues
 

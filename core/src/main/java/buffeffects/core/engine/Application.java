@@ -45,6 +45,11 @@ public final class Application {
     public List<String> droppedParts = new ArrayList<>();
     /** Parts stopped by a hit ({@code regen} with {@code breaks_on_hit}). */
     public Set<Integer> brokenParts = new TreeSet<>();
+    /**
+     * Which of its effect's stacks this is, from 0: no two applications of one effect on a target share it. For games
+     * that need a separate asset or timer per stack. Saved, because a game may save those with the target.
+     */
+    public int stackSlot;
     /** Active run time since the last {@code every} message, per audience ({@code self}, {@code actor}, {@code nearby}). */
     public Map<String, Long> everyMs = new LinkedHashMap<>();
     /** Run time since {@code ends_when} was last checked. Not saved: a reload checks at once. */
@@ -78,6 +83,7 @@ public final class Application {
         if (sourceId != null) m.put("source_id", sourceId);
         if (actor != null) m.put("actor", actor);
         m.put("strength", strength);
+        if (stackSlot > 0) m.put("stack_slot", (long) stackSlot);
         m.put("ms_left", msLeft);
         m.put("applied_ms", appliedMs);
         if (infinite) m.put("infinite", true);
@@ -114,6 +120,7 @@ public final class Application {
         a.actor = (String) m.get("actor");
         a.strength = ((Number) m.get("strength")).doubleValue();
         a.msLeft = ((Number) m.get("ms_left")).longValue();
+        if (m.get("stack_slot") instanceof Number) a.stackSlot = ((Number) m.get("stack_slot")).intValue();
         a.appliedMs = m.get("applied_ms") instanceof Number ? ((Number) m.get("applied_ms")).longValue() : a.msLeft;
         a.infinite = Boolean.TRUE.equals(m.get("infinite"));
         if (m.get("world_end") instanceof Number) {

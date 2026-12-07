@@ -1,12 +1,12 @@
 ---
 contract: buffeffects.effects
-version: 1.1
+version: 1.2
 status: stable
 provider: BuffEffects
 compatibility: minor-adds
 ---
 
-# BuffEffects effect definitions (format 1.1)
+# BuffEffects effect definitions (format 1.2)
 
 BuffEffects is an engine for buffs, debuffs and other timed effects. **Any mod can define its own effects** by shipping one JSON file, an **effects sidecar**. With BuffEffects installed, your effects load at startup: players, quests, spells, kits and commands can apply them, and BuffEffects keeps their timers, stacks, caps and save data. Without BuffEffects installed, the file does nothing, and your mod runs as usual.
 
@@ -43,7 +43,7 @@ You don't need to write Java. The in-game editor (`/bfx editor`) builds effects 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `format` | string | yes | Always `"buffeffects.effects"`. |
-| `format_version` | `"MAJOR.MINOR"` | yes | `"1.1"` (or `"1.0"`, for a file that uses nothing newer). A reader refuses a major version it doesn't know. It ignores fields from a newer minor version, with a warning. `"0.5"` reads as 1.0. |
+| `format_version` | `"MAJOR.MINOR"` | yes | `"1.2"` (or an earlier `"1.x"`, for a file that uses nothing newer). A reader refuses a major version it doesn't know. It ignores fields from a newer minor version, with a warning. `"0.5"` reads as 1.0. |
 | `mod.id` | string | yes | Your mod's id. It must be the mod that ships the file, or the whole file is refused (`mod_mismatch`). |
 | `mod.name`, `mod.version` | string | no | Shown in messages and the editor. |
 | `effects` | array | yes | Your effect definitions. |
@@ -92,7 +92,7 @@ You don't need to write Java. The in-game editor (`/bfx editor`) builds effects 
 | `cure_tags` | string list | no | | Labels a cure can name: `["poison"]`. |
 | `on_death` | string | no | `clear` | `clear`: death ends it. `keep`: it returns on respawn with the time that was left. `restart`: it returns with its full duration. |
 | `caller_may_set` | object | no | duration only | What callers may change per application (below). |
-| `power` | number | no | | A declared power rating, in steps, for display. The rating BuffEffects works out itself is the one it uses. |
+| `power` | number | no | | A declared power rating, in steps (one step is about 97 points), for display. The rating BuffEffects works out itself is the one it uses. |
 | `permission` | string | no | `buffeffects.apply.<mod id>.<id>` | The permission node a person needs to apply it. |
 
 **Numbers:** at most 3 decimal places, within ±10^11. **Times** are in seconds, at most 3 decimals.
@@ -135,7 +135,7 @@ On a game with no in-game clock, a `world` duration is refused (`unsupported_par
 | `max_stacks` | integer ≥ 1 | Required with `reapply: "stack"`, and only then. |
 | `names` | text list | Optional, with `stack`: a display name per stack count, as many as `max_stacks`. Without it, the name is "<name> ×<n>". |
 
-**Exclusive slots:** some parts can be held by only one effect at a time. A `shape` (model change) belongs to the first effect to claim it, and the others wait. A `light` goes to the largest radius. An effect whose part is waiting is still active.
+**Exclusive slots:** some parts can be held by only one effect at a time. A `shape` (model change) belongs to the first effect to claim it, and the others wait. A `light` goes to the largest radius; on a tie, the one applied first stays. An effect whose part is waiting is still active.
 
 ## Parts
 
@@ -184,6 +184,22 @@ Parts are what an effect *does*, in neutral terms that each game's adapter turns
 | `invulnerable` | | Takes no damage. |
 | `intangible` | | Passes through creatures, and isn't seen or hurt by them. It always comes with `disable_actions` for attacks and abilities, added by BuffEffects, so it's a way out of trouble, not a way to fight. With `"ends_on": ["attack"]`, attacking is allowed instead, and the first attack ends the effect. |
 | `light` | `color`, `radius` (0 to 15 blocks) | The bearer glows. **The colour is also the brightness,** 16 levels per channel: `#RGB` gives each channel 0 to 15 directly, and `#RRGGBB` is converted (`#FFD966` is the same as `#FC6`). A torch is `#BA9` at radius 0. A dimmer colour is a dimmer light. |
+
+### Bonuses
+
+**Since format 1.2.** For effects such as a fortune potion: while the effect is active, its bearer gets a bonus that CommandDeck adds up with everyone else's.
+
+| Type | Fields | Meaning |
+| --- | --- | --- |
+| `bonus` | `kind`, `value` (-10 to 10), `scope` (optional), `per_stack` (default `false`) | Adds `value` to a bonus kind. `{ "type": "bonus", "kind": "core:loot_quantity", "value": 0.25 }` gives about 25% more of everything the bearer's kills and harvests drop. A negative value is a curse. |
+
+- **Kinds:** `core:loot_quantity` (more of each drop), `core:loot_extra_roll` (0.5 is half an extra roll of the drop list, on average), or a kind another mod registers with CommandDeck. A kind nobody has registered does nothing.
+- **CommandDeck adds bonuses up, then flattens and caps them:** +25% by itself comes to about +22%, and drops are at most doubled unless the server owner allows more. Operators can see a player's bonuses with `/deck bonus <player> core:loot_quantity`.
+- **Like doesn't add to like:** in one stacking `category`, only the effect that counts gives its bonus. Others wait, as for every other part, and bring nothing until it ends. Between effects that rate the same, such as two fortune potions, the larger bonus counts, and a `per_stack` bonus counts all its stacks for that. Two `bonus` parts of one kind in one effect don't add up either. Effects in different categories, or with none, add up.
+- **`per_stack: true`** counts the bonus once for each stack, and needs `reapply: "stack"`. +10% per stack with `max_stacks` 3 gives +10%, +20% and +30%. Without it, three stacks give what one does.
+- **`scope`** limits it to some questions: `"scope": { "source_kind": ["mob"] }` is for creatures' drops only. The loot kinds know `source_kind` (`block`, `mob`, `container`, `list`), `source`, `list`, `route` and `source_tags`, and `core:loot_quantity` also `item` and `item_tags`.
+- **Strength doesn't scale it,** and it doesn't count in the effect's rating. For a stronger version, define another effect in the same category.
+- **It needs CommandDeck 1.4.1.** On an older one the effect loads with the warning `bonus_unavailable`, and works without its bonus.
 
 `behavior` (fear, pacify and the like) is reserved for a later version and refused for now (`not_yet`).
 
@@ -244,6 +260,8 @@ Parts are the same on every game. **Bindings** are per game: icons, looks, model
 | `parts` | Extra parts for this game only, such as resisting a cause only this game has. |
 | `ends_when` | Replaces the effect's `ends_when` on this game. |
 
+**Give every effect something to see.** An effect that's only chat messages, with no icon and no look, doesn't feel like an effect to the player: a playtester couldn't tell one was on. Give it an `icon`, a look, or both.
+
 **Tips for Hytale:**
 - **Tints must be saturated to show.** Pale tints like `#E8F4FF` don't appear in game.
 - **`see_through` can't be combined with `model_vfx`.** The effect is refused (`invalid`).
@@ -273,7 +291,7 @@ Parts are the same on every game. **Bindings** are per game: icons, looks, model
 
 ## Power, caps and permissions
 
-**Every effect is rated** when it loads, in power **steps**, at the strongest a caller may ask for (the top of its `strength` range, at its longest duration). The rating comes from the ecosystem's combat power method. It's shown in the editor, in `/bfx info`, and in the log. Looks, icons and messages are free: an effect that's only those is **cosmetic**, and always rates 0.
+**Every effect is rated** when it loads, in **points** on a shared power scale (a factor of 1.25 is about 97 points), at the strongest a caller may ask for (the top of its `strength` range, at its longest duration). The rating comes from the ecosystem's combat power method. It's shown in the editor, in `/bfx info`, and in the log. Looks, icons and messages are free: an effect that's only those is **cosmetic**, and always rates 0.
 
 - **Harmful effects are rated by what they're worth to whoever applies them,** so a debuff rates positive.
 - **Caps apply to every application, from any mod.** In 1.0:
@@ -283,7 +301,7 @@ Parts are the same on every game. **Bindings** are per game: icons, looks, model
   - regeneration below what the area deals.
 
   A capped application is refused, never trimmed, with the cap named (`capped:<cap>`). Server operators can change the caps in Mod Settings Manager, but never below the game's own limits.
-- **Above the power curve:** from BuffEffects 1.1, an effect rated above the curve for its kind loads switched off ("excessive"), until the server operator opts in to it, or to your whole mod. In BuffEffects 1.0 it's logged, not switched off. Keep reward effects modest, and check the log.
+- **Above the power curve:** an effect rated above the curve (194 points) is logged (`above_curve`), and stays on. A later version may switch such effects off ("excessive") until the server operator opts in to them, or to your whole mod. Keep reward effects modest, and check the log.
 - **The game's own effects**, applied by their own id (`hytale:Stun`), pass the caps at their own duration. An effect of yours that includes one in `native` is capped like any other.
 - **Permissions:** a person applying your effect (with `/bfx apply`, or through a gift mod) needs its `permission` node. Operators, and the owner of a singleplayer world, have every node. A mod applying it from code is limited by the caps and the power check instead.
 
@@ -321,15 +339,18 @@ An override replaces an effect or disables it, by id. It can't add new ids under
 | `asset_name_clash` | Two effects map to the same game asset name. |
 | `not_yet` | A reserved part (`behavior`). |
 | `no_binding` (logged) | No binding for this game: dormant here. |
-| `above_curve` (logged) | Above the power curve: in BuffEffects 1.0, shown only. From BuffEffects 1.1 it's `excessive`: switched off until an operator opts in. |
+| `above_curve` (logged) | Above the power curve: shown only. A later version may switch it off until an operator opts in (`excessive`). |
+| `bonus_unavailable` (warning) | The effect has a `bonus`, and CommandDeck is older than 1.4.1. The rest of the effect works. |
+| `bonus_refused` (warning) | CommandDeck refused a bonus rule; the message says why. The rest of the effect works. |
 | `based_on_changed` (warning) | An override written against an older release. |
 
 ## Versions
 
-The format is `buffeffects.effects`, version **1.1**, stable. Changes are **minor additions only**: a new optional field, part type, damage cause or refusal code. Files written for 1.0 keep loading. Anything that would break them would be version 2.0.
+The format is `buffeffects.effects`, version **1.2**, stable. Changes are **minor additions only**: a new optional field, part type, damage cause or refusal code. Files written for 1.0 keep loading. Anything that would break them would be version 2.0.
 
 - **1.0:** the format as first released.
 - **1.1:** `ends_on`, and a `light` radius of 0. An older BuffEffects ignores `ends_on`, with a warning, and refuses a radius of 0.
+- **1.2** (BuffEffects 1.1): the `bonus` part. An older BuffEffects refuses an effect that has one.
 
 **Reserved for later versions:** summon templates (`summons`), `behavior` parts, triggers when an effect ends or its bearer is hit, linked amounts (heal the caster a share of the damage dealt), and other message channels.
 

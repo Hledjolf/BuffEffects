@@ -31,9 +31,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Random;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -55,7 +57,7 @@ public final class Engine {
     private Conditions conditions = Conditions.NONE;
     private PowerRater rater;
     private Settings settings = new Settings();
-    private Random random = new Random();
+    private final Xorshift32 random;
     private Consumer<String> log = s -> { };
 
     private Map<String, Loaded> effects = new LinkedHashMap<>();
@@ -65,13 +67,20 @@ public final class Engine {
     private final Map<String, List<Long>> drHistory = new HashMap<>();
     private final Map<String, Sub> subs = new LinkedHashMap<>();
     private final Messages messages;
-    /** The multipliers last sent per target, so the game is told only of changes. */
-    private final Map<String, Map<String, Double>> sentMultipliers = new HashMap<>();
+    /** The combined state last sent per target, so the game is told only of changes. Nothing for {@link Combined#NONE}. */
+    private final Map<String, Combined> sent = new HashMap<>();
+    /** Targets that died or went away since: what was sent may be gone or still there, so it's sent again when they're back. */
+    private final Set<String> stale = new LinkedHashSet<>();
     private long nextId = 1;
     private long seq = 1;
     private long nextSub = 1;
     private long nowMs;
     private long conditionMs;
+
+    /** What all of a target's applications come to together: the multiplier per stat, the light slot's winner, intangible. */
+    private record Combined(Map<String, Double> multipliers, Part light, boolean intangible) {
+        static final Combined NONE = new Combined(Map.of(), null, false);
+    }
 
     record Sub(String caller, EventFilter filter, BuffEffects.Listener listener) {
     }
@@ -80,6 +89,7 @@ public final class Engine {
         this.port = port;
         this.profile = profile;
         this.messages = new Messages(port);
+        this.random = new Xorshift32(port.seed());
     }
 
     public synchronized void setConditions(Conditions c) {
@@ -88,10 +98,6 @@ public final class Engine {
 
     public synchronized void setRater(PowerRater r) {
         rater = r;
-    }
-
-    public synchronized void setRandom(Random r) {
-        random = r;
     }
 
     public synchronized void setLog(Consumer<String> l) {
@@ -167,7 +173,7 @@ public final class Engine {
             return new EffectDef(port.game(), id, id, null, n != null && n.harmful(), null, List.of(), d,
                     n == null ? EffectDef.Reapply.REFRESH : n.reapply(), null, 1, List.of(), List.of(), Map.of(port.game(), b), null,
                     List.of(), List.of(), List.of(), EffectDef.OnDeath.CLEAR, new EffectDef.Bounds(min, 86_400), new EffectDef.Bounds(1, 1),
-                    null, "buffeffects.apply." + port.game() + "." + id.toLowerCase());
+                    null, "buffeffects.apply." + port.game() + "." + id.toLowerCase(Locale.ROOT));
         });
     }
 
@@ -343,7 +349,7 @@ public final class Engine {
             if (!o.messages().isEmpty()) a.messages = new ArrayList<>(o.messages());
             if (a.shown) port.activate(a, def, a.msLeft, false, a.slotWaiting);
             say(a, def, "refresh");
-            emit(caller, new BfxEvent(BfxEvent.Type.APPLIED, snapshot(a), how.name().toLowerCase(), ref, target));
+            emit(caller, new BfxEvent(BfxEvent.Type.APPLIED, snapshot(a), how.name().toLowerCase(Locale.ROOT), ref, target));
             return new ApplyResult(true, a.id, a.msLeft >= 0 ? a.msLeft / 1000.0 : null, strength, dropped, how, null, null);
         }
         ApplyResult.How how = ApplyResult.How.NEW;
@@ -368,6 +374,7 @@ public final class Engine {
         a.droppedParts = new ArrayList<>(dropped);
         a.steps = rating == null ? null : rating.steps();
         a.messages = new ArrayList<>(o.messages());
+        a.stackSlot = freeSlot(target, ref, 0);
         byTarget.computeIfAbsent(target, k -> new ArrayList<>()).add(a);
         if (isFlag(def, "stun") || isFlag(def, "root")) {
             drHistory.computeIfAbsent(target + "|" + flagCategory(def, isFlag(def, "stun") ? "stun" : "root"), k -> new ArrayList<>()).add(nowMs);
@@ -375,7 +382,7 @@ public final class Engine {
         recompute(target, a, suppress);
         if (!info.live()) a.paused = true;
         if (!suppress) say(a, def, how == ApplyResult.How.STACKED ? "refresh" : "apply");
-        emit(caller, new BfxEvent(BfxEvent.Type.APPLIED, snapshot(a), how.name().toLowerCase(), ref, target));
+        emit(caller, new BfxEvent(BfxEvent.Type.APPLIED, snapshot(a), how.name().toLowerCase(Locale.ROOT), ref, target));
         // An instant effect (seconds 0): its once-only parts happened; it ends at once (effects.md section 4).
         if (def.duration().isInstant() && o.durationSeconds() == null) removeApp(a, "expired", false);
         return new ApplyResult(true, a.id, usedSeconds, strength, dropped, how, null, null);
@@ -495,7 +502,7 @@ public final class Engine {
                 if (total >= CapProfile.atLeast(zone.incomingDps(), native_.maxRegenPerSecond())) return "regen";
             }
         }
-        // Rating caps (+2 steps per effect, +3 in total) are shown, not enforced, in 1.0 (effects.md section 11).
+        // Rating caps (194 points per effect, 291 in total) are shown, not enforced (effects.md section 11).
         return null;
     }
 
@@ -539,18 +546,7 @@ public final class Engine {
         List<Application> apps = byTarget.getOrDefault(target, List.of());
         TargetInfo info = port.target(target);
         boolean live = info != null && info.live();
-        Map<String, String> bestByCategory = new HashMap<>();
-        Map<String, double[]> bestScore = new HashMap<>();
-        for (Application a : apps) {
-            EffectDef d = defOf(a.effect);
-            if (d == null || d.stackingCategory() == null) continue;
-            double s = a.steps == null ? (isCliff(a) ? Double.POSITIVE_INFINITY : 0) : a.steps;
-            double[] cur = bestScore.get(d.stackingCategory());
-            if (cur == null || s > cur[0] + 1e-9 || (Math.abs(s - cur[0]) <= 1e-9 && (a.strength > cur[1] || (a.strength == cur[1] && a.seq < cur[2])))) {
-                bestScore.put(d.stackingCategory(), new double[] {s, a.strength, a.seq});
-                bestByCategory.put(d.stackingCategory(), a.effect);
-            }
-        }
+        Map<String, String> bestByCategory = categoryWinners(apps);
         List<Application> sorted = new ArrayList<>(apps);
         sorted.sort(Comparator.comparingLong(x -> x.seq));
         Application slotHolder = null;
@@ -590,31 +586,67 @@ public final class Engine {
                 emit(null, new BfxEvent(BfxEvent.Type.SLOT_CHANGED, snapshot(a), "model:" + (a.slotWaiting ? "lost" : "taken"), a.effect, target));
             }
         }
-        if (live) updateMultipliers(target);
+        if (live) updateCombined(target, true);
+    }
+
+    /** The wanted stack slot, or the lowest that no application of this effect on the target has. */
+    private int freeSlot(String target, String effect, int wanted) {
+        Set<Integer> used = new HashSet<>();
+        for (Application a : byTarget.getOrDefault(target, List.of())) if (a.effect.equals(effect)) used.add(a.stackSlot);
+        if (!used.contains(wanted)) return wanted;
+        int k = 0;
+        while (used.contains(k)) k++;
+        return k;
+    }
+
+    private boolean isLive(String target) {
+        TargetInfo info = port.target(target);
+        return info != null && info.live();
+    }
+
+    /** The target died or went away: what the game still shows of its combined state isn't known. */
+    private void lostSight(String target) {
+        if (sent.containsKey(target)) stale.add(target);
     }
 
     /**
-     * Tells the game the combined {@code multiply} factor of every stat on {@code target}: the bonuses of the
-     * applications that count (not dormant) summed, {@code 1 + Σ(m − 1)}. Vanilla effects applied by id keep
-     * the game's own rule, so they aren't counted.
+     * Tells the game what the applications on {@code target} that count (not dormant) come to together:
+     * <ul>
+     * <li>the {@code multiply} factor of every stat, their bonuses summed: {@code 1 + Σ(m − 1)};</li>
+     * <li>the {@code light} slot: the biggest radius, the earliest of equals;</li>
+     * <li>whether any makes it intangible.</li>
+     * </ul>
+     * Vanilla effects applied by id keep the game's own rules, so they aren't counted. Only changes are sent, or all
+     * of it for a target that's back ({@code live}) after the engine lost sight of it.
      */
-    private void updateMultipliers(String target) {
+    private void updateCombined(String target, boolean live) {
         Map<String, Double> f = new LinkedHashMap<>();
+        Part light = null;
+        boolean intangible = false;
         for (Application a : byTarget.getOrDefault(target, List.of())) {
             if (a.categoryDormant || isNative(a.effect)) continue;
             EffectDef d = defOf(a.effect);
             if (d == null) continue;
             for (Part p : d.partsOn(port.game())) {
+                if (p.type().equals("intangible")) intangible = true;
+                if (p.type().equals("light") && (light == null || p.num("radius", 0) > light.num("radius", 0))) light = p;
                 if (!p.type().equals("stat") || !"multiply".equals(p.str("op"))) continue;
                 f.merge(p.str("stat"), p.scaled(a.strength).num("amount", 1) - 1, Double::sum);
             }
         }
         Map<String, Double> factors = new LinkedHashMap<>();
         for (Map.Entry<String, Double> e : f.entrySet()) factors.put(e.getKey(), Math.max(0, 1 + e.getValue()));
-        if (factors.equals(sentMultipliers.getOrDefault(target, Map.of()))) return;
-        if (factors.isEmpty()) sentMultipliers.remove(target);
-        else sentMultipliers.put(target, factors);
-        port.setStatMultipliers(target, factors);
+        Combined now = new Combined(factors, light, intangible);
+        Combined before = sent.getOrDefault(target, Combined.NONE);
+        boolean again = live && stale.remove(target);
+        if (!now.equals(Combined.NONE)) {
+            sent.put(target, now);
+        } else if (live || !stale.contains(target)) {
+            sent.remove(target);
+        }
+        if (!factors.equals(before.multipliers()) || (again && !factors.isEmpty())) port.setStatMultipliers(target, factors);
+        if (!Objects.equals(light, before.light()) || (again && light != null)) port.setLight(target, light);
+        if (intangible != before.intangible() || (again && intangible)) port.setIntangible(target, intangible);
     }
 
     private boolean isCliff(Application a) {
@@ -640,7 +672,7 @@ public final class Engine {
             immuneUntil.put(a.target + "|" + flagCategory(d, "invulnerable"), nowMs + Math.round(settings.invulnerableImmunitySeconds * 1000));
         }
         if (byTarget.containsKey(a.target)) recompute(a.target, null, false);
-        else updateMultipliers(a.target);
+        else updateCombined(a.target, isLive(a.target));
         if (d != null) {
             String when = switch (reason) {
                 case "expired" -> "expire";
@@ -686,7 +718,7 @@ public final class Engine {
             out.add(snapshot(a));
             removeApp(a, "removed", true);
         }
-        log.accept("remove " + caller + " -> " + target + " " + sel.kind().name().toLowerCase() + "=" + sel.value() + ": " + out.size() + " removed");
+        log.accept("remove " + caller + " -> " + target + " " + sel.kind().name().toLowerCase(Locale.ROOT) + "=" + sel.value() + ": " + out.size() + " removed");
         return new RemoveResult(out);
     }
 
@@ -709,6 +741,37 @@ public final class Engine {
     }
 
     // ------------------------------------------------------------------------------------------ asking
+
+    /**
+     * The effect that counts in each stacking category: the highest rating (a cliff above all), then the larger bonus,
+     * since bonuses aren't rated (BFX-C008), then the higher strength, then the first applied.
+     */
+    private Map<String, String> categoryWinners(List<Application> apps) {
+        Map<String, String> best = new HashMap<>();
+        Map<String, double[]> bestScore = new HashMap<>();
+        for (Application a : apps) {
+            EffectDef d = defOf(a.effect);
+            if (d == null || d.stackingCategory() == null) continue;
+            double s = a.steps == null ? (isCliff(a) ? Double.POSITIVE_INFINITY : 0) : a.steps;
+            double bonus = bonusSum(d, appsOf(a.target, a.effect).size());
+            double[] cur = bestScore.get(d.stackingCategory());
+            if (cur == null || s > cur[0] + 1e-9 || (Math.abs(s - cur[0]) <= 1e-9 && (bonus > cur[3] + 1e-9 || (Math.abs(bonus - cur[3]) <= 1e-9
+                    && (a.strength > cur[1] || (a.strength == cur[1] && a.seq < cur[2])))))) {
+                bestScore.put(d.stackingCategory(), new double[] {s, a.strength, a.seq, bonus});
+                best.put(d.stackingCategory(), a.effect);
+            }
+        }
+        return best;
+    }
+
+    /** What an effect's {@code bonus} parts come to on this game, whatever their kinds: a {@code per_stack} one for each stack. */
+    private double bonusSum(EffectDef d, int stacks) {
+        double sum = 0;
+        for (Part p : d.partsOn(port.game())) {
+            if (p.type().equals("bonus")) sum += p.num("value", 0) * (p.bool("per_stack", false) ? stacks : 1);
+        }
+        return sum;
+    }
 
     private List<Application> appsOf(String target, String effect) {
         List<Application> out = new ArrayList<>();
@@ -775,7 +838,7 @@ public final class Engine {
         EffectDef d = l.def();
         Rating r = l.rating();
         return new EffectInfo(d.fullId(), d.mod(), d.name(), d.description(), d.harmful(), d.category(), d.tags(),
-                new ArrayList<>(d.bindings().keySet()), l.status().name().toLowerCase(), l.why(),
+                new ArrayList<>(d.bindings().keySet()), l.status().name().toLowerCase(Locale.ROOT), l.why(),
                 r == null ? null : r.steps(), r != null && r.cliff(), r != null && !r.isUnrated(), d.declaredPower(),
                 r == null ? Set.of() : r.flags(), l.optedIn(), l.overridden(), Json.write(EffectWriter.toMap(d), true),
                 r == null ? null : r.note());
@@ -809,6 +872,8 @@ public final class Engine {
         conditionMs += elapsedMs;
         boolean checkNative = conditionMs >= CONDITION_MS;
         if (checkNative) conditionMs = 0;
+        // Back, but with nothing left on it: what it carried when it went away is cleared now.
+        for (String target : new ArrayList<>(stale)) if (!byTarget.containsKey(target) && isLive(target)) updateCombined(target, true);
         for (String target : new ArrayList<>(byTarget.keySet())) {
             TargetInfo info = port.target(target);
             boolean live = info != null && info.live();
@@ -821,7 +886,7 @@ public final class Engine {
                     if (!a.paused) {
                         a.paused = true;
                         a.shown = false;
-                        sentMultipliers.remove(target);
+                        lostSight(target);
                         emit(null, new BfxEvent(BfxEvent.Type.PAUSED, snapshot(a), null, a.effect, target));
                     }
                     continue;
@@ -836,7 +901,7 @@ public final class Engine {
                     port.activate(a, d, a.msLeft, false, a.slotWaiting);
                     a.shown = true;
                     a.keptThroughDeath = false;
-                    updateMultipliers(target);
+                    updateCombined(target, true);
                 }
                 if (a.msLeft >= 0) {
                     a.msLeft = Math.max(0, a.msLeft - elapsedMs);
@@ -876,7 +941,7 @@ public final class Engine {
             if (d.onDeath() == EffectDef.OnDeath.RESTART && a.appliedMs >= 0) a.msLeft = a.appliedMs;
             a.keptThroughDeath = true;
             a.shown = false;
-            sentMultipliers.remove(target);
+            lostSight(target);
         }
     }
 
@@ -1005,6 +1070,7 @@ public final class Engine {
         nowMs = ((Number) m.get("now_ms")).longValue();
         for (Object o : (List<?>) m.get("applications")) {
             Application a = Application.fromMap((Map<?, ?>) o);
+            a.stackSlot = freeSlot(a.target, a.effect, a.stackSlot);
             byTarget.computeIfAbsent(a.target, k -> new ArrayList<>()).add(a);
         }
         immuneUntil.clear();
@@ -1035,17 +1101,10 @@ public final class Engine {
         for (Application a : byTarget.getOrDefault(target, List.of())) if (a.shown) before.add(a);
         if (before.isEmpty()) {
             List<Application> apps = byTarget.get(target);
-            Map<String, Application> best = new HashMap<>();
+            Map<String, String> best = categoryWinners(apps);
             for (Application a : apps) {
                 EffectDef d = defOf(a.effect);
-                if (d == null || d.stackingCategory() == null) continue;
-                Application b = best.get(d.stackingCategory());
-                double s = a.steps == null ? 0 : a.steps;
-                if (b == null || s > (b.steps == null ? 0 : b.steps) || (s == (b.steps == null ? 0 : b.steps) && a.seq < b.seq)) best.put(d.stackingCategory(), a);
-            }
-            for (Application a : apps) {
-                EffectDef d = defOf(a.effect);
-                a.categoryDormant = d != null && d.stackingCategory() != null && !best.get(d.stackingCategory()).effect.equals(a.effect);
+                a.categoryDormant = d != null && d.stackingCategory() != null && !a.effect.equals(best.get(d.stackingCategory()));
             }
         }
     }
