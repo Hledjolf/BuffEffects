@@ -41,7 +41,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -209,7 +209,7 @@ final class HytalePort implements GamePort {
             }
             read(t, w.getEntityStore().getRefFromUUID(t.uuid), store);
             if (t.loaded) {
-                NPCEntity npc = store.getComponent(w.getEntityStore().getRefFromUUID(t.uuid), NPCEntity.getComponentType());
+                NPCComponent npc = store.getComponent(w.getEntityStore().getRefFromUUID(t.uuid), NPCComponent.getComponentType());
                 if (npc != null && npc.getRoleName() != null) t.name = npc.getRoleName();
             }
         }
@@ -256,7 +256,7 @@ final class HytalePort implements GamePort {
 
     /**
      * Operators hold every node; so do the console and a singleplayer world's owner, as the game's own admin
-     * commands allow (commands-settings.md section 1; CS-033).
+     * commands allow (asked afresh, as at apply).
      */
     public boolean hasPermission(String personId, String node) {
         try {
@@ -516,7 +516,7 @@ final class HytalePort implements GamePort {
     }
 
     /**
-     * A light's colour as Hytale's {@code ColorLight} channels, 0 to 15 each (QG-D076): colour is also brightness.
+     * A light's colour as Hytale's {@code ColorLight} channels, 0 to 15 each: colour is also brightness.
      * The game's own parser does it ({@code #RGB} digit by digit, {@code #RRGGBB} each pair divided by 17), so a
      * {@code light} part reads like a torch's {@code Light}. Its rule is kept as a fallback for a game version
      * without that method.

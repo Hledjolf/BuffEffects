@@ -190,7 +190,7 @@ public final class Engine {
 
     // ---------------------------------------------------------------------------------------- applying
 
-    /** The world-clock end the apply being logged set, as text (BFX-D039); read and cleared by {@link #apply}. */
+    /** The world-clock end the apply being logged set, as text; read and cleared by {@link #apply}. */
     private String lastWorldEnd;
 
     synchronized ApplyResult apply(String caller, String target, String ref, ApplyOptions o, boolean dryRun) {
@@ -744,7 +744,7 @@ public final class Engine {
 
     /**
      * The effect that counts in each stacking category: the highest rating (a cliff above all), then the larger bonus,
-     * since bonuses aren't rated (BFX-C008), then the higher strength, then the first applied.
+     * since bonuses aren't rated, then the higher strength, then the first applied.
      */
     private Map<String, String> categoryWinners(List<Application> apps) {
         Map<String, String> best = new HashMap<>();

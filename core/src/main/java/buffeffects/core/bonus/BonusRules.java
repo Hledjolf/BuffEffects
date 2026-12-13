@@ -83,7 +83,7 @@ public final class BonusRules {
         Map<String, Object> when = new LinkedHashMap<>();
         when.put("type", perStack ? "buffeffects.stacks" : "buffeffects.has_effect");
         when.put("effect", "buffeffects:" + d.fullId());
-        // Held back by its stacking category, an effect brings no bonus (BFX-D051).
+        // Held back by its stacking category, an effect brings no bonus.
         when.put("active", true);
         if (perStack) {
             when.put("op", "ge");

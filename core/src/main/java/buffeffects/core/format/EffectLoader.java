@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * The load pipeline (effects.md section 1): qualify, apply server overrides, validate, power check, hand
  * over what passed. CommandDeck's shared loader will run the finding and the override steps for every
- * engine's format (UME-D085); until it ships, the adapter's local discovery feeds this class the same
+ * engine's format; until it ships, the adapter's local discovery feeds this class the same
  * inputs, so the swap touches nothing else.
  */
 public final class EffectLoader {

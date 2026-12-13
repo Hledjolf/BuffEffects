@@ -35,18 +35,32 @@ public final class BfxCommands {
         this.api = engine.api(CALLER);
     }
 
+    /**
+     * One {@code /bfx} subcommand: its usage, what it does, who may run it ({@code player} or {@code operator}) and the
+     * version it came in. {@code /bfx help} and the command list the build's {@code commandsList} task writes are both made from
+     * {@link #COMMANDS}, so keep each entry on one line, with no quotes inside the strings.
+     */
+    public record Command(String name, String usage, String summary, String who, String since) {
+    }
+
+    public static final List<Command> COMMANDS = List.of(
+            new Command("editor", "/bfx [editor]", "Opens the effects window: browse, build, test and remove effects", "operator", "1.0.0"),
+            new Command("help", "/bfx help", "Shows the commands", "player", "1.0.0"),
+            new Command("list", "/bfx list [<mod>|tag:<t>|category:<c>]", "Lists the loaded effects, all or by mod, tag or category", "player", "1.0.0"),
+            new Command("info", "/bfx info <effect>", "What an effect does, how long it lasts, its games and its power rating", "player", "1.0.0"),
+            new Command("show", "/bfx show [player]", "The effects on you, or on another player, with time left and their source", "player", "1.0.0"),
+            new Command("apply", "/bfx apply <player> <effect> [seconds] [strength]", "Applies an effect to a player", "operator", "1.0.0"),
+            new Command("check", "/bfx check <player> <effect> [seconds] [strength]", "A dry run: what apply would do, and why it would be refused", "operator", "1.0.0"),
+            new Command("remove", "/bfx remove <player> <effect|all>", "Removes one effect, or everything BuffEffects applied", "operator", "1.0.0"),
+            new Command("cure", "/bfx cure <player> [harmful|tag:<t>|<effect>]", "Cures harmful effects (the default), those with a tag, or one effect", "operator", "1.0.0"),
+            new Command("optin", "/bfx optin <effect|mod:<mod id>>", "Allows an effect, or a whole mod, above the power curve on this server. Ratings don't switch effects off yet", "operator", "1.0.0"),
+            new Command("optout", "/bfx optout <effect|mod:<mod id>>", "Takes back an optin", "operator", "1.0.0"));
+
     /** Usage, one line per command. */
     public static List<String> help() {
-        return List.of(
-                "/bfx editor: open the effect editor",
-                "/bfx list [<mod>|tag:<t>|category:<c>]: the loaded effects",
-                "/bfx info <effect>: what it does, duration, games, power",
-                "/bfx show [player]: the effects on you (or on a player)",
-                "/bfx apply <player> <effect> [seconds] [strength]",
-                "/bfx remove <player> <effect|all>",
-                "/bfx cure <player> [harmful|tag:<t>|<effect>]",
-                "/bfx check <player> <effect> [seconds] [strength]: a dry run",
-                "/bfx optin <effect|mod:<mod id>>, /bfx optout ...: excessive effects on this server");
+        List<String> out = new ArrayList<>();
+        for (Command c : COMMANDS) out.add(c.usage() + ": " + c.summary());
+        return out;
     }
 
     public List<String> run(String personId, String personName, String argLine) {

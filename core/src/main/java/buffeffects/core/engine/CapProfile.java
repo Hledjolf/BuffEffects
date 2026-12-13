@@ -1,7 +1,7 @@
 package buffeffects.core.engine;
 
 /**
- * A game's native ceilings (GTA-D004): a cap never goes below what the game itself allows. NaN means the
+ * A game's native ceilings: a cap never goes below what the game itself allows. NaN means the
  * game sets no ceiling there, and BuffEffects' default applies.
  *
  * @param maxResist            the highest resistance per cause the game allows natively (1.0 = immunity)

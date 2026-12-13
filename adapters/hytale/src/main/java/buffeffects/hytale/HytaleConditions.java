@@ -98,7 +98,7 @@ final class HytaleConditions implements Conditions {
     }
 
     /**
-     * At apply, asked afresh (effects.md section 8; CS-033: a cached TRUE refused Christmas Spirit the next
+     * At apply, asked afresh (a cached TRUE once refused an effect at the next
      * Christmas). On the bearer's world thread, the condition is evaluated now. Off it, nothing waits on a
      * world, so a library condition answers UNKNOWN (the apply goes ahead, and the 5 s check ends it if it
      * holds), and a native one keeps its answer from this tick's refresh: the game's own state, read every tick.
@@ -201,7 +201,7 @@ final class HytaleConditions implements Conditions {
             }
         }
         Instant now = now(store);
-        // A bearer that isn't tracked, or isn't loaded, keeps no answer: nothing may read it stale later (CS-033).
+        // A bearer that isn't tracked, or isn't loaded, keeps no answer: nothing may read it stale later.
         // One tracked in another world is that world's to refresh.
         for (Map.Entry<String, Condition> e : asked.entrySet()) {
             String target = e.getKey().substring(0, e.getKey().indexOf('|'));

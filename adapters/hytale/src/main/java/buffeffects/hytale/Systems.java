@@ -60,7 +60,7 @@ final class Systems {
      * Whether an interaction chain the bearer starts is an attack, for {@code "ends_on": ["attack"]}
      * (effects.md 1.1 section 8). The game raises InteractionChainStartEvent on the attacker before the
      * chain's first tick, for a player's client and for an NPC alike, and before anything is hit, so misses
-     * count (probe 2026-11-29, BFX-030). Breaking a block doesn't count where it can be told apart; where it
+     * count (probe 2026-11-29). Breaking a block doesn't count where it can be told apart; where it
      * can't, it counts.
      *
      * @param type       the chain's interaction type (Primary, Secondary, ...)
@@ -79,7 +79,7 @@ final class Systems {
     }
 
     /**
-     * The slots that hold abilities, such as a weapon's signature move (BFX-D047: they count when they can deal
+     * The slots that hold abilities, such as a weapon's signature move (they count when they can deal
      * damage). Ability4 isn't one of them: the game's crossbows reload there.
      */
     static boolean isAbility(String type) {

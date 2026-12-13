@@ -105,7 +105,7 @@ public final class EditorPage extends InteractiveCustomUIPage<EditorPage.NoEvent
             ScheduledFuture<?> old = pendingRedraw;
             if (old != null) old.cancel(false);
             String act = action;
-            pendingRedraw = HytaleServer.SCHEDULED_EXECUTOR.schedule(() -> redraw(act), TYPING_DELAY_MS, TimeUnit.MILLISECONDS);
+            pendingRedraw = HytaleServer.get().getTaskScheduler().schedule(() -> redraw(act), TYPING_DELAY_MS, TimeUnit.MILLISECONDS);
             return;
         }
         send(ops);

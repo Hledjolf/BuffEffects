@@ -45,7 +45,7 @@ final class LibraryBridge {
         return new LibraryBridge(c, log);
     }
 
-    /** Registers BuffEffects' own condition types (CD-D037). A reload registers again, which the library accepts. */
+    /** Registers BuffEffects' own condition types. A reload registers again, which the library accepts. */
     void register(BuffEffects api) {
         report(lib.registerType(new TypeRegistration("buffeffects.has_effect", OWNER,
                 "{\"type\":\"object\",\"required\":[\"type\",\"effect\"],\"properties\":{\"type\":{\"const\":\"buffeffects.has_effect\"},"

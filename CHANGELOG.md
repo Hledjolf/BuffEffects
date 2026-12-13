@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 1.1.1 (2026-12-12), Hytale 0.8.1
+
+- Works on Hytale 0.8.1 (Update 8). This version doesn't load on 0.7.7; BuffEffects 1.1.0 stays the version for 0.7.7.
+- Requires CommandDeck 1.4.3 or later, the first for 0.8.1.
+
 ## 1.1.0 (2026-12-06), Hytale 0.7.7
 
 - New in the effect format (1.2): the "bonus" part. An effect can give its bearer a CommandDeck bonus, such as more of everything their kills and harvests drop. With "per_stack" it counts once per stack. In one stacking category only the effect that counts gives its bonus; between equally rated effects, such as two fortune potions, the larger bonus counts. It needs CommandDeck 1.4.1; on an older one the rest of the effect works. The editor window has it under "Bonuses".

@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
- * Finds sidecars until CommandDeck's shared loader does (UME-D085). Feeds {@link EffectLoader} exactly what
+ * Finds sidecars until CommandDeck's shared loader does. Feeds {@link EffectLoader} exactly what
  * the shared loader will, so swapping it touches nothing else:
  * <ul>
  * <li>{@code Effects/<Group>_<Name>.effects.json} inside every loaded plugin's jar or folder (the path

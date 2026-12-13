@@ -20,7 +20,7 @@ public interface Conditions {
 
     /**
      * The same, at apply: asked afresh, never a remembered answer, because a cached answer can be stale
-     * (effects.md section 8; CS-033). Where it can't be asked now, the answer is UNKNOWN, so the application
+     * (an effect's conditions are never cached). Where it can't be asked now, the answer is UNKNOWN, so the application
      * goes ahead and the regular check ends it if the condition holds.
      */
     default Tri evaluateAtApply(Object condition, String bearerId, String casterId) {
