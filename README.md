@@ -4,7 +4,7 @@
 
 Operators get the `/bfx` commands and an editor window, opened with `/bfx`, to browse every loaded effect, build new ones, test them on themselves, and see who carries what.
 
-Status: **1.1.1**. Tested on Hytale server **0.8.1** (Update 8); for 0.7.7, use 1.1.0.
+Status: **1.2.0**. Tested on Hytale server **0.8.1** (Update 8); for 0.7.7, use 1.1.0.
 
 Download: [CurseForge](https://www.curseforge.com/hytale/mods/buff-effects). Source and issues: [GitHub](https://github.com/Hledjolf/BuffEffects).
 
@@ -14,13 +14,13 @@ Download: [CurseForge](https://www.curseforge.com/hytale/mods/buff-effects). Sou
 
 - **One owner for every effect.** Mods apply, remove and cure effects through BuffEffects. It keeps the timers, the stacking rules and the record of who applied what, and tells the mod when an effect ends.
 - **Timed or permanent.** Effects last a set time or until removed. They pause while a player is offline, survive a server restart, and each effect says what happens on death: cleared, kept with the time that was left, or restarted.
-- **What an effect can do:** change a stat's maximum (health, stamina, mana), heal or restore once, regenerate over time (broken by damage unless the effect says otherwise), damage over time, a single hit through resistances, resistance or weakness to a damage type, more or less damage dealt, speed, locked movement (all, jump or sprint), disabled actions (attack, abilities, use and more), knockback taken, invulnerable, intangible (passes through creatures, unseen by NPCs, and can't attack, unless attacking is what ends it), and a coloured light around the bearer. Seven damage types beyond the game's own: shadow, holy, arcane, mind, sonic, disease and chaos, each with its own damage colour. Plus chat messages when an effect starts, wears off, is cured or while it lasts.
+- **What an effect can do:** change a stat's maximum (health, stamina, mana), heal or restore once, regenerate over time (broken by damage unless the effect says otherwise), damage over time, a single hit through resistances, resistance or weakness to a damage type, more or less damage dealt, speed, locked movement (all, jump or sprint), disabled actions (attack, abilities, use and more), knockback taken, invulnerable, intangible (passes through creatures, unseen by NPCs, and can't attack, unless attacking is what ends it), a coloured light around the bearer, and lifesteal: a share of the damage the bearer's attacks do comes back as health. Seven damage types beyond the game's own: shadow, holy, arcane, mind, sonic, disease and chaos, each with its own damage colour. Plus chat messages when an effect starts, wears off, is cured or while it lasts.
 - **Ends when something happens.** An effect can end the moment its bearer attacks or is hurt: a ghost whose first strike lands and ends the ghost, or a daydream that a bump breaks.
-- **Looks from the game:** tints, particles, model effects, screen overlays, icons, sounds, animations and model changes, plus a see-through look (up to 90%) for ghosts.
+- **Looks from the game:** tints, particles (around the body, or placed on a hand, the held weapon or a bone: a flaming sword, sparkling hands), model effects, screen overlays, icons, sounds, animations and model changes, plus a see-through look (up to 90%) for ghosts.
 - **The game's own effects too.** Hytale's effects, such as Burn, can be applied by their own id, and the window describes them like any other.
 - **Stacking and refreshing.** Each effect says what applying it again does: refresh, extend, stack or ignore. Stacking categories keep, for example, two speed effects from piling up.
 - **Cures.** Cure every harmful effect, effects with a tag such as `poison`, or one effect by name.
-- **Caps the server owner sets.** Resistance per damage type (90% by default), how long invulnerable, stun and root can last, with diminishing returns on repeated stuns and roots, and regeneration. Every refusal names the cap. The game's own effects, applied by their id, keep their own values.
+- **Caps the server owner sets.** Resistance per damage type (90% by default), how long invulnerable, stun and root can last, with diminishing returns on repeated stuns and roots, regeneration, and lifesteal (50% of the damage dealt by default). Every refusal names the cap. The game's own effects, applied by their id, keep their own values.
 - **Luck and other bonuses.** An effect can give its bearer a bonus that CommandDeck adds up with everyone else's: more of everything their kills and harvests drop, an extra roll of a drop list, or a kind another mod adds. A fortune potion is one line.
 - **Power ratings, shown.** Every effect is rated in points on the shared power scale that CommandDeck keeps, so every mod rates an effect the same way, shown in the window and in `/bfx info`. The ratings are information only; nothing is switched off because of them.
 - **Logged.** Every application, removal and command is logged, with who did it and which mod asked.
@@ -37,7 +37,7 @@ Type `/bfx` (operators, and the owner of a singleplayer world). Four tabs:
 ## Install
 
 1. Install [Mod Settings Manager](https://github.com/Hledjolf/ModSettingsManager) and [CommandDeck](https://github.com/Hledjolf/CommandDeck) 1.4.3 or later.
-2. Put `BuffEffects-1.1.1.jar` in your server's `mods` folder (singleplayer: `%APPDATA%\Hytale\UserData\Mods\`).
+2. Put `BuffEffects-1.2.0.jar` in your server's `mods` folder (singleplayer: `%APPDATA%\Hytale\UserData\Mods\`).
 3. Type `/bfx`.
 
 BuffEffects itself ships no effects of its own: on its own it offers the game's effects and the ones you build in the window. Mods that use it bring their own.
@@ -111,6 +111,15 @@ Your mod defines its effects in a **sidecar** file in its jar, `Effects/<Group>_
 - **List BuffEffects as an optional dependency,** never a required one. Without BuffEffects installed, nothing reads the sidecar, and your mod should keep working.
 - **The API** (`buffeffects.api`) applies, removes and cures effects, asks what a target carries, does dry runs, describes effects, and sends events when an effect is applied, refused or ends. Callers can re-word an effect's messages for one application, so a spell or a quest reward can give the same effect its own words. Every effect is also registered as a Hytale effect with a stable name, `BFX_<mod id>_<id>`, so NPC roles can name it. How to call it, with examples: `format/API.md`.
 - **Operators can change your effects without editing your mod,** through server overrides that replace or disable one effect.
+
+### Making your own assets
+
+An effect's look names the game's particles, model effects and icons by their ids. Your own work goes in your mod's asset pack, and the sidecar names it the same way: a particle system you made is a `particles` id like any of the game's. These guides show how to make them:
+
+- [Hytale's Asset Editor](https://blog.curseforge.com/hytale-asset-editor-guide/) (CurseForge)
+- [A guide to Hytale's JSON asset systems](https://ijaco25.github.io/guides/hytale_json_systems_review/)
+- [Art assets](https://hytalemodding.dev/en/docs/established-information/server/content-categories/art-assets) (HytaleModding)
+- [Useful tools and links](https://support.curseforge.com/support/solutions/articles/9000273190-useful-tools-links) (CurseForge)
 
 ## Building
 

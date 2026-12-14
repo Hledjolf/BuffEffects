@@ -36,6 +36,16 @@ final class HytaleProfile implements GameProfile {
         return !p.type().equals("behavior");
     }
 
+    /** The nodes of Hytale 0.8.1's player model (Common/Characters/Player.blockymodel) worth placing particles on. */
+    static final Set<String> PLAYER_BONES = Set.of("Origin", "Pelvis", "Belly", "Chest", "Head", "Neck", "Back-Attachment",
+            "R-Shoulder", "R-Arm", "R-Forearm", "R-Hand", "R-Attachment", "L-Shoulder", "L-Arm", "L-Forearm", "L-Hand", "L-Attachment",
+            "R-Thigh", "R-Calf", "R-Foot", "L-Thigh", "L-Calf", "L-Foot");
+
+    @Override
+    public Set<String> playerBones() {
+        return PLAYER_BONES;
+    }
+
     public boolean supportsAbsorb() {
         return false;
     }

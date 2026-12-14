@@ -131,7 +131,7 @@ final class Assets {
         Binding b = d.binding("hytale");
         for (Part p : d.partsOn("hytale")) {
             if (p.type().equals("stat") && "multiply".equals(p.str("op"))) continue; // one combined modifier per target (HytalePort)
-            if (!List.of("message", "intangible", "instant", "regen", "hit", "bonus").contains(p.type())) return true;
+            if (!List.of("message", "intangible", "instant", "regen", "hit", "bonus", "leech").contains(p.type())) return true;
         }
         return b != null && (b.icon() != null || !b.whileActive().isEmpty() || b.shape() != null);
     }
@@ -161,8 +161,34 @@ final class Assets {
         Object ps = look.get("particles");
         if (!(ps instanceof List)) return;
         List<Object> list = new ArrayList<>();
-        for (Object p : (List<?>) ps) list.add(Map.of("SystemId", p));
+        for (Object p : (List<?>) ps) list.add(p instanceof Map<?, ?> m ? placed(m) : Map.of("SystemId", p));
         ae.put("Particles", list);
+    }
+
+    /** Where a placed particle goes (effects.md 1.3 section 7), as the game's ModelParticle.TargetEntityPart. */
+    static String entityPart(String on) {
+        return switch (on == null ? "body" : on) {
+            case "main_hand" -> "PrimaryItem";
+            case "off_hand" -> "SecondaryItem";
+            default -> "Entity"; // the bearer's whole model, as the game's own effects place theirs
+        };
+    }
+
+    /** A placed particle as the game's ModelParticle: SystemId, TargetEntityPart, TargetNodeName, PositionOffset, Scale, Color. */
+    static Map<String, Object> placed(Map<?, ?> p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("SystemId", p.get("id"));
+        m.put("TargetEntityPart", entityPart((String) p.get("on")));
+        if (p.get("bone") != null) m.put("TargetNodeName", p.get("bone"));
+        if (p.get("offset") instanceof List<?> o && o.size() == 3) {
+            Map<String, Object> xyz = new LinkedHashMap<>();
+            String[] axes = {"X", "Y", "Z"};
+            for (int k = 0; k < 3; k++) if (o.get(k) instanceof Number n) xyz.put(axes[k], round(n.doubleValue()));
+            m.put("PositionOffset", xyz);
+        }
+        if (p.get("scale") instanceof Number n) m.put("Scale", round(n.doubleValue()));
+        if (p.get("color") != null) m.put("Color", p.get("color"));
+        return m;
     }
 
     static String stat(String s) {
@@ -285,7 +311,7 @@ final class Assets {
                     m.put("Invulnerable", true);
                     break;
                 default:
-                    break; // intangible, instant, regen, hit, message, bonus: not in the main asset
+                    break; // intangible, instant, regen, hit, message, bonus, leech: not in the main asset
             }
         }
         // The real length goes in at each addEffect. The asset's Duration is what the client gets as the

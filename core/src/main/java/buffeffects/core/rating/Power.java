@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * Prepares what the rater sees, and answers what BuffEffects decides without it: an effect that's only
- * looks, icons, shapes and messages is cosmetic; a {@code bonus} isn't rated, since its kind's cap holds it, but it isn't cosmetic either; {@code intangible} (with its can't-attack) is cosmetic and
+ * looks, icons, shapes and messages is cosmetic; a {@code bonus} isn't rated, since its kind's cap holds it, but it isn't cosmetic either; a {@code leech} has no rule yet, so an effect that's only leech is unrated and any other's rating leaves it out, noting why; {@code intangible} (with its can't-attack) is cosmetic and
  * flagged {@code escape} (decided 2026-11-05).
  */
 public final class Power {
@@ -26,8 +26,11 @@ public final class Power {
         return (p > 0 ? "+" : "") + p + (p == 1 || p == -1 ? " point" : " points");
     }
 
+    /** Why a {@code leech} part isn't in a rating: GameTacticsAnalysis has no rule for it yet. */
+    public static final String NO_LEECH_RULE = "no rule for leech";
+
     /** Part types that are never rated (effects.md section 11). */
-    static final Set<String> UNRATED = Set.of("message", "intangible", "light", "bonus");
+    static final Set<String> UNRATED = Set.of("message", "intangible", "light", "bonus", "leech");
 
     /** The parts a rating counts: everything but messages, lights, bonuses, intangible and what intangible added. */
     public static List<Part> ratedParts(List<Part> parts) {
@@ -52,7 +55,9 @@ public final class Power {
         for (Part p : ratedParts(all)) rated.add(p.scaled(strength));
         Set<String> flags = new HashSet<>();
         if (def.has("intangible")) flags.add("escape");
+        boolean leech = all.stream().anyMatch(p -> p.type().equals("leech"));
         if (rated.isEmpty()) {
+            if (leech) return Rating.unrated(NO_LEECH_RULE); // effects.md 1.3 section 6: no rule yet; the leech cap bounds it
             if (all.stream().noneMatch(p -> p.type().equals("bonus"))) flags.add("cosmetic");
             return new Rating(0.0, false, flags);
         }
@@ -60,6 +65,7 @@ public final class Power {
         Rating r = rater.rate(new PowerRater.Request(rated, seconds, game, def.harmful()));
         if (r == null) return Rating.unrated("unrated");
         flags.addAll(r.flags());
+        if (leech && r.note() == null && r.steps() != null) return new Rating(r.steps(), r.cliff(), flags, NO_LEECH_RULE);
         return new Rating(r.steps(), r.cliff(), flags, r.note());
     }
 

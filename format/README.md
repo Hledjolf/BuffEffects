@@ -1,12 +1,12 @@
 ---
 contract: buffeffects.effects
-version: 1.2
+version: 1.3
 status: stable
 provider: BuffEffects
 compatibility: minor-adds
 ---
 
-# BuffEffects effect definitions (format 1.2)
+# BuffEffects effect definitions (format 1.3)
 
 BuffEffects is an engine for buffs, debuffs and other timed effects. **Any mod can define its own effects** by shipping one JSON file, an **effects sidecar**. With BuffEffects installed, your effects load at startup: players, quests, spells, kits and commands can apply them, and BuffEffects keeps their timers, stacks, caps and save data. Without BuffEffects installed, the file does nothing, and your mod runs as usual.
 
@@ -43,7 +43,7 @@ You don't need to write Java. The in-game editor (`/bfx editor`) builds effects 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `format` | string | yes | Always `"buffeffects.effects"`. |
-| `format_version` | `"MAJOR.MINOR"` | yes | `"1.2"` (or an earlier `"1.x"`, for a file that uses nothing newer). A reader refuses a major version it doesn't know. It ignores fields from a newer minor version, with a warning. `"0.5"` reads as 1.0. |
+| `format_version` | `"MAJOR.MINOR"` | yes | `"1.3"` (or an earlier `"1.x"`, for a file that uses nothing newer). A reader refuses a major version it doesn't know. It ignores fields from a newer minor version, with a warning. `"0.5"` reads as 1.0. |
 | `mod.id` | string | yes | Your mod's id. It must be the mod that ships the file, or the whole file is refused (`mod_mismatch`). |
 | `mod.name`, `mod.version` | string | no | Shown in messages and the editor. |
 | `effects` | array | yes | Your effect definitions. |
@@ -201,6 +201,28 @@ Parts are what an effect *does*, in neutral terms that each game's adapter turns
 - **Strength doesn't scale it,** and it doesn't count in the effect's rating. For a stronger version, define another effect in the same category.
 - **It needs CommandDeck 1.4.1.** On an older one the effect loads with the warning `bonus_unavailable`, and works without its bonus.
 
+### Combat
+
+**Since format 1.3.**
+
+| Type | Fields | Meaning |
+| --- | --- | --- |
+| `leech` | `percent` (1 to 100), `stat` (default `health`), `from` (`melee`, `ranged` or `any`; default `any`), `max_per_hit` (optional) | **Lifesteal.** Each time the bearer's attack damages another creature or player, the bearer gets back `percent` of the damage done, in `stat`. |
+
+```json
+{ "type": "leech", "percent": 15 }
+{ "type": "leech", "percent": 25, "from": "melee", "max_per_hit": 6 }
+{ "type": "leech", "percent": 10, "stat": "stamina", "from": "ranged" }
+```
+
+- **The damage counted is what the target really lost:** after armour and resistances, and no more than the health it had left. Overkill leeches nothing, and so does a hit that did nothing: blocked, stopped because PvP is off, or on an invulnerable target.
+- **Attacks only:** a swing, a punch, a shot, a throw, or a weapon's ability. `from: "ranged"` counts shots and throws, and `"melee"` everything else. **An effect's own damage never counts:** a `hit` part, damage over time, or the game's burning. So leech can't feed on itself.
+- **`stat`** is any stat with a maximum (`health`, `stamina`, `mana`, or a game's own); the gain stops at its maximum.
+- **Strength scales `percent`.** `max_per_hit` is the most this part restores from one hit, whatever the strength.
+- **Leech parts add up,** across all the bearer's effects, to the **server's leech cap: 50% of the damage by default** (a setting). In one stacking `category`, an effect that's held back gives no leech, as for every other part.
+- **Players and NPCs** both leech.
+- **Not rated** (there's no rule for it yet): an effect that's only leech shows as unrated, with the reason `no rule for leech`, and loads as usual. The leech cap is what bounds it.
+
 `behavior` (fear, pacify and the like) is reserved for a later version and refused for now (`not_yet`).
 
 ### Messages
@@ -253,12 +275,45 @@ Parts are the same on every game. **Bindings** are per game: icons, looks, model
 | Field | Meaning |
 | --- | --- |
 | `icon` | The status icon. **No icon, no status icon:** the effect still works. |
-| `look.while_active` | `tint_top`, `tint_bottom` (`#RRGGBB`), `particles` (a list), `model_vfx`, `screen_effect`, `animation` (a looping pose), `see_through` (0 to 1: `0.9` is 90% see-through). |
-| `look.on_apply`, `look.on_remove` | `animation`, `sound`, `particles`. |
+| `look.while_active` | `tint_top`, `tint_bottom` (`#RRGGBB`), `particles` (a list: see **Placing particles**, below), `model_vfx`, `screen_effect`, `animation` (a looping pose), `see_through` (0 to 1: `0.9` is 90% see-through). |
+| `look.on_apply`, `look.on_remove` | `animation`, `sound`, `particles` (placed the same way). |
 | `shape` | Replaces the bearer's model while active (the model slot). |
 | `native` | The game's own effects, applied alongside: `["Burn"]`. They're checked against the caps as part of your effect. |
 | `parts` | Extra parts for this game only, such as resisting a cause only this game has. |
 | `ends_when` | Replaces the effect's `ends_when` on this game. |
+
+### Placing particles
+
+**Since format 1.3.** Each entry in a `particles` list is either a particle system id (a string: around the whole body, as before) or an object that places it:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The particle system. Required. |
+| `on` | `body` (the default: the bearer's model), `main_hand` (the item it holds), or `off_hand` (the item in its other hand). |
+| `bone` | Optional. A node of that model: on `body`, one of the bearer's bones (below); on a hand, a node of the item's model, such as a sword's `Handle`. |
+| `offset` | Optional. `[x, y, z]` in blocks, from that node. |
+| `scale` | Optional. A size multiplier: `0.5` is half size. |
+| `color` | Optional. `#RRGGBB`, for particles that take a colour. |
+
+**A flaming sword** (the game's own flame longsword uses this one), and **sparkles around both hands:**
+
+```json
+"look": { "while_active": { "particles": [
+  { "id": "FireSword", "on": "main_hand", "bone": "Handle", "offset": [1, 0, 0] }
+] } }
+```
+
+```json
+"look": { "while_active": { "particles": [
+  { "id": "GreenOrbTrail", "bone": "R-Hand" },
+  { "id": "GreenOrbTrail", "bone": "L-Hand" }
+] } }
+```
+
+- **The particles follow the item, not the effect:** swap weapons and the fire moves to the new one. With nothing in that hand, nothing shows, and nothing is refused.
+- **The Hytale player model's bones** (0.8.1): `Pelvis`, `Belly`, `Chest`, `Head`, `Neck`, `Back-Attachment`, and on each side (`R-` and `L-`) `Shoulder`, `Arm`, `Forearm`, `Hand`, `Thigh`, `Calf` and `Foot`. A held item hangs from `R-Attachment`, and the off hand's from `L-Attachment`.
+- **A bone the model doesn't have** puts the particles at the bearer's feet. It isn't refused, because models differ (an NPC has its own bones); the editor warns about a bone the player model doesn't have.
+- Particles are looks: they don't count in a rating. Older BuffEffects versions refuse an effect whose `particles` has an object.
 
 **Give every effect something to see.** An effect that's only chat messages, with no icon and no look, doesn't feel like an effect to the player: a playtester couldn't tell one was on. Give it an `icon`, a look, or both.
 
@@ -346,13 +401,14 @@ An override replaces an effect or disables it, by id. It can't add new ids under
 
 ## Versions
 
-The format is `buffeffects.effects`, version **1.2**, stable. Changes are **minor additions only**: a new optional field, part type, damage cause or refusal code. Files written for 1.0 keep loading. Anything that would break them would be version 2.0.
+The format is `buffeffects.effects`, version **1.3**, stable. Changes are **minor additions only**: a new optional field, part type, damage cause or refusal code. Files written for 1.0 keep loading. Anything that would break them would be version 2.0.
 
 - **1.0:** the format as first released.
 - **1.1:** `ends_on`, and a `light` radius of 0. An older BuffEffects ignores `ends_on`, with a warning, and refuses a radius of 0.
 - **1.2** (BuffEffects 1.1): the `bonus` part. An older BuffEffects refuses an effect that has one.
+- **1.3** (BuffEffects 1.2): the `leech` part, and particles placed on a hand, the held item or a bone. An older BuffEffects refuses an effect that uses either.
 
-**Reserved for later versions:** summon templates (`summons`), `behavior` parts, triggers when an effect ends or its bearer is hit, linked amounts (heal the caster a share of the damage dealt), and other message channels.
+**Reserved for later versions:** summon templates (`summons`), `behavior` parts, triggers when an effect ends or its bearer is hit, linked amounts (heal the caster a share of the damage a spell dealt; `leech` covers the bearer's own attacks), and other message channels.
 
 ## Using effects from code
 

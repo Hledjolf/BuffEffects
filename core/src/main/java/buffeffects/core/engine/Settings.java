@@ -33,6 +33,8 @@ public final class Settings {
     public double maxPointsTotalNpcs = 291;
     // Regeneration
     public boolean capRegen = true;
+    // Leech: the most a bearer may leech, all leech parts together, in percent of the damage done (effects.md 1.3)
+    public double leechCap = 50;
     // Messages
     public boolean messagesEnabled = true;
     /** The generic wear-off line for effects without their own {@code expire} message. */
@@ -62,6 +64,7 @@ public final class Settings {
         m.put("MaxPointsPerEffectNpcs", maxPointsPerEffectNpcs);
         m.put("MaxPointsTotalNpcs", maxPointsTotalNpcs);
         m.put("CapRegen", capRegen);
+        m.put("LeechCap", leechCap);
         m.put("MessagesEnabled", messagesEnabled);
         m.put("GenericWearOff", genericWearOff);
         m.put("MessagesRadius", messagesRadius);
@@ -93,6 +96,7 @@ public final class Settings {
         s.maxPointsPerEffectNpcs = points(m, "MaxPointsPerEffectNpcs", "MaxStepsPerEffectNpcs", s.maxPointsPerEffectNpcs);
         s.maxPointsTotalNpcs = points(m, "MaxPointsTotalNpcs", "MaxStepsTotalNpcs", s.maxPointsTotalNpcs);
         s.capRegen = bool(m, "CapRegen", s.capRegen);
+        s.leechCap = Math.max(0, Math.min(100, num(m, "LeechCap", s.leechCap)));
         s.messagesEnabled = bool(m, "MessagesEnabled", s.messagesEnabled);
         s.genericWearOff = bool(m, "GenericWearOff", s.genericWearOff);
         s.messagesRadius = num(m, "MessagesRadius", s.messagesRadius);

@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 1.2.0 (2026-12-14), Hytale 0.8.1
+
+- New in the effect format (1.3), from players' requests: particles can be placed on a hand, the held item or a bone. A particle entry may be an object: { "id": "FireSword", "on": "main_hand", "bone": "Handle" } sets the held weapon alight, and moves with it when the bearer swaps weapons. "on" is body (the default), main_hand or off_hand; "bone", "offset", "scale" and "color" are optional. The editor window has them under "Particles placed", and warns about a bone the player model doesn't have.
+- New in the effect format (1.3): the "leech" part, lifesteal. Each time the bearer's attack damages another creature or player, it gets back a percent of the damage done (health by default, or another stat). "from" limits it to melee or to shots and throws; "max_per_hit" caps one hit. Overkill, blocked hits and an effect's own damage don't count. All leech adds up to a new server setting, the leech cap (50% of the damage by default). Leech isn't rated yet.
+- Works on Hytale 0.8.1 (Update 8), as 1.1.1 did. The mod's manifest now requires CommandDeck 1.4.3 or later too, as 1.1.1's notes already said.
+- For mod authors: "Making your own assets" links to guides for making your own particles, models and icons, which an effect names by id like the game's own.
+
 ## 1.1.1 (2026-12-12), Hytale 0.8.1
 
 - Works on Hytale 0.8.1 (Update 8). This version doesn't load on 0.7.7; BuffEffects 1.1.0 stays the version for 0.7.7.

@@ -24,7 +24,7 @@ import java.util.Set;
 public final class EffectsFormat {
     public static final String FORMAT_ID = "buffeffects.effects";
     public static final int MAJOR = 1;
-    public static final int MINOR = 2;
+    public static final int MINOR = 3;
 
     /** The largest number the format takes, ±10^11, in thousandths. */
     static final long LIMIT = 100_000_000_000_000L;
@@ -668,8 +668,21 @@ public final class EffectsFormat {
                     }
                     break;
                 }
+                case "leech": {
+                    allowed(m, ptr, Set.of("type", "required", "percent", "stat", "from", "max_per_hit"));
+                    Dec pc = number(m.get("percent"), ptr + "/percent");
+                    if (pc == null && !m.containsKey("percent")) invalid(ptr + "/percent", "percent is required: 1 to 100, the share of damage done");
+                    else if (pc != null && (pc.thousandths() < 1_000 || pc.thousandths() > 100_000)) invalid(ptr + "/percent", "percent is from 1 to 100");
+                    f.put("percent", pc);
+                    if (m.containsKey("stat")) keep = stat(m, ptr, game, f);
+                    String from = oneOf(m, "from", ptr, List.of("melee", "ranged", "any"), false);
+                    if (from != null) f.put("from", from);
+                    if (m.containsKey("max_per_hit")) f.put("max_per_hit", number(m.get("max_per_hit"), ptr + "/max_per_hit"));
+                    if (f.get("max_per_hit") instanceof Dec mx && mx.signum() <= 0) invalid(ptr + "/max_per_hit", "must be more than 0");
+                    break;
+                }
                 case "behavior":
-                    refuse("not_yet", ptr, "the " + type + " part isn't in this version of BuffEffects (effects.md section 6)");
+                    refuse("not_yet", ptr,"the " + type + " part isn't in this version of BuffEffects (effects.md section 6)");
                     return null;
                 case "hit": {
                     allowed(m, ptr, Set.of("type", "required", "cause", "amount"));
@@ -885,9 +898,71 @@ public final class EffectsFormat {
             }
             put(out, "animation", str(m, "animation", ptr, false));
             known(game, GameProfile.Kind.ANIMATION, (String) out.get("animation"), ptr + "/animation");
-            List<String> ps = strings(m, "particles", ptr);
-            for (String p : ps) known(game, GameProfile.Kind.PARTICLE, p, ptr + "/particles");
+            List<Object> ps = particles(m.get("particles"), ptr + "/particles", game);
             if (!ps.isEmpty()) out.put("particles", ps);
+        }
+
+        /** Where a placed particle may go (effects.md 1.3 section 7): the bearer's model, or the item in either hand. */
+        static final List<String> PARTICLE_ON = List.of("body", "main_hand", "off_hand");
+
+        /**
+         * A {@code particles} list (since 1.3): each entry a particle system id, or an object placing one
+         * ({@code id}, {@code on}, {@code bone}, {@code offset}, {@code scale}, {@code color}). Strings stay strings;
+         * objects keep only the fields given, as read.
+         */
+        private List<Object> particles(Object v, String ptr, GameProfile game) {
+            List<Object> out = new ArrayList<>();
+            if (v == null) return out;
+            if (!(v instanceof List<?> l)) {
+                invalid(ptr, "particles must be a list");
+                return out;
+            }
+            for (int k = 0; k < l.size(); k++) {
+                Object e = l.get(k);
+                String ep = ptr + "/" + k;
+                if (e instanceof String s && !s.isBlank()) {
+                    known(game, GameProfile.Kind.PARTICLE, s, ep);
+                    out.add(s);
+                    continue;
+                }
+                if (!(e instanceof Map<?, ?> pm)) {
+                    invalid(ep, "a particle is a particle system id, or { \"id\": ..., \"on\": ... }");
+                    continue;
+                }
+                allowed(pm, ep, Set.of("id", "on", "bone", "offset", "scale", "color"));
+                Map<String, Object> p = new LinkedHashMap<>();
+                String id = str(pm, "id", ep, true);
+                known(game, GameProfile.Kind.PARTICLE, id, ep + "/id");
+                put(p, "id", id);
+                put(p, "on", oneOf(pm, "on", ep, PARTICLE_ON, false));
+                String bone = str(pm, "bone", ep, false);
+                if (bone != null && bone.length() > 64) invalid(ep + "/bone", "a bone name is at most 64 characters");
+                put(p, "bone", bone);
+                Object off = pm.get("offset");
+                if (off != null) {
+                    if (!(off instanceof List<?> ol) || ol.size() != 3) {
+                        invalid(ep + "/offset", "offset is 3 numbers, in blocks: [x, y, z]");
+                    } else {
+                        List<Object> xyz = new ArrayList<>();
+                        for (int i = 0; i < 3; i++) {
+                            Dec d = number(ol.get(i), ep + "/offset/" + i);
+                            if (d != null && (d.thousandths() > 16_000 || d.thousandths() < -16_000)) invalid(ep + "/offset/" + i, "from -16 to 16 blocks");
+                            xyz.add(d);
+                        }
+                        p.put("offset", xyz);
+                    }
+                }
+                if (pm.containsKey("scale")) {
+                    Dec sc = number(pm.get("scale"), ep + "/scale");
+                    if (sc != null && (sc.signum() <= 0 || sc.thousandths() > 10_000)) invalid(ep + "/scale", "scale is more than 0, up to 10");
+                    put(p, "scale", sc);
+                }
+                String col = str(pm, "color", ep, false);
+                if (col != null && !Scan.isColor(col, false)) invalid(ep + "/color", "a colour is #RRGGBB");
+                put(p, "color", col);
+                out.add(p);
+            }
+            return out;
         }
 
         private static void put(Map<String, Object> m, String k, Object v) {

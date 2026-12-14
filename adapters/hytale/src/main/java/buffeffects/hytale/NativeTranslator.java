@@ -177,7 +177,22 @@ final class NativeTranslator {
                 case "EntityAnimationId" -> look.put("animation", v);
                 case "Particles" -> {
                     List<Object> ids = new ArrayList<>();
-                    for (Object o : list(v)) if (map(o).get("SystemId") != null) ids.add(map(o).get("SystemId"));
+                    for (Object o : list(v)) {
+                        Object sys = map(o).get("SystemId");
+                        if (sys == null) continue;
+                        Object part = map(o).get("TargetEntityPart");
+                        Object bone = map(o).get("TargetNodeName");
+                        if (part == null && bone == null) {
+                            ids.add(sys);
+                            continue;
+                        }
+                        Map<String, Object> placed = new LinkedHashMap<>();
+                        placed.put("id", sys);
+                        if ("PrimaryItem".equals(part)) placed.put("on", "main_hand");
+                        else if ("SecondaryItem".equals(part)) placed.put("on", "off_hand");
+                        if (bone != null) placed.put("bone", bone);
+                        ids.add(placed);
+                    }
                     if (!ids.isEmpty()) look.put("particles", ids);
                 }
                 default -> untranslated.add("ApplicationEffects." + k);

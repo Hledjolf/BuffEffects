@@ -21,6 +21,10 @@
       "label": "Regeneration"
     },
     {
+      "id": "leech",
+      "label": "Leech"
+    },
+    {
       "id": "messages",
       "label": "Messages"
     },
@@ -167,6 +171,17 @@
       "section": "regen",
       "type": "bool",
       "default": true,
+      "restart": false
+    },
+    "LeechCap": {
+      "label": "Leech cap (percent of damage done)",
+      "description": "The most a bearer heals from its hits, all leech effects together. 50 is half the damage it deals.",
+      "section": "leech",
+      "type": "float",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "default": 50,
       "restart": false
     },
     "MessagesEnabled": {

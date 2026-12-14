@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hledjolf.github.io/buffeffects/effects.schema.json",
-  "title": "BuffEffects effect definitions (buffeffects.effects 1.2)",
+  "title": "BuffEffects effect definitions (buffeffects.effects 1.3)",
   "description": "One sidecar per mod. The schema checks the shape; the loader also checks references, game ids, what the game can do, and the power curve. Where this schema and the loader disagree, the loader wins.",
   "type": "object",
   "required": ["format", "format_version", "mod", "effects"],
   "properties": {
     "$schema": { "type": "string" },
     "format": { "const": "buffeffects.effects" },
-    "format_version": { "type": "string", "pattern": "^(1\\.[0-9]+|0\\.5)$", "description": "1.2 (or an earlier 1.x for a file that uses nothing newer); 0.5 reads as 1.0" },
+    "format_version": { "type": "string", "pattern": "^(1\\.[0-9]+|0\\.5)$", "description": "1.3 (or an earlier 1.x for a file that uses nothing newer); 0.5 reads as 1.0" },
     "mod": {
       "type": "object",
       "required": ["id"],
@@ -31,6 +31,21 @@
     "nonNegative": { "type": "number", "multipleOf": 0.001, "minimum": 0, "maximum": 100000000000 },
     "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
     "strings": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "particles": {
+      "type": "array",
+      "description": "Particle system ids (the whole body), or, since 1.3, objects that place one",
+      "items": { "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "object", "required": ["id"], "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "on": { "enum": ["body", "main_hand", "off_hand"], "default": "body", "description": "The bearer's model, the held item, or the item in the other hand" },
+            "bone": { "type": "string", "minLength": 1, "maxLength": 64, "description": "A node of that model: a bone of the bearer (R-Hand, Head), or of the item (Handle)" },
+            "offset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "multipleOf": 0.001, "minimum": -16, "maximum": 16 }, "description": "[x, y, z] in blocks" },
+            "scale": { "type": "number", "multipleOf": 0.001, "exclusiveMinimum": 0, "maximum": 10 },
+            "color": { "$ref": "#/$defs/color" } } }
+      ] }
+    },
     "stat": { "type": "string", "description": "health, stamina, mana, or <game>:<id>", "anyOf": [ { "enum": ["health", "stamina", "mana"] }, { "pattern": "^[a-z0-9_]+:.+$" } ] },
     "cause": { "type": "string", "description": "A neutral cause (leaves, including shadow, holy, arcane, mind, sonic, disease and chaos, and the parents physical, elemental), a cause an adapter adds, or <game>:<id>" },
     "condition": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string" } }, "description": "CommandDeck's condition format (conditions.md)" },
@@ -152,6 +167,12 @@
                                      "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "\\S" } } },
                           "per_stack": { "type": "boolean", "default": false, "description": "Counts once per stack. Only with reapply \"stack\"" } },
           "required": ["kind", "value"], "additionalProperties": false, "description": "Since 1.2. A bonus for the bearer while the effect is active. Needs CommandDeck 1.4.1; without it the part does nothing. Not rated, and not scaled by strength" },
+        { "properties": { "type": { "const": "leech" }, "required": {},
+                          "percent": { "type": "number", "multipleOf": 0.001, "minimum": 1, "maximum": 100, "description": "Of the damage the bearer's attack does, after resistances and capped at the target's remaining health. Scaled by strength" },
+                          "stat": { "$ref": "#/$defs/stat", "default": "health" },
+                          "from": { "enum": ["melee", "ranged", "any"], "default": "any", "description": "ranged: shots and throws" },
+                          "max_per_hit": { "type": "number", "multipleOf": 0.001, "exclusiveMinimum": 0, "description": "The most one hit restores, from this part. Not scaled by strength" } },
+          "required": ["percent"], "additionalProperties": false, "description": "Since 1.3. Lifesteal: each time the bearer's attack damages another entity, it restores a share of the damage done. An effect's own damage doesn't count. All leech parts add up to the server's leech cap (50% by default). Not rated" },
         { "properties": { "type": { "const": "behavior" } }, "description": "Reserved: refused with not_yet by 1.0 readers" }
       ]
     },
@@ -168,7 +189,7 @@
               "type": "object", "additionalProperties": false,
               "properties": {
                 "tint_top": { "$ref": "#/$defs/color" }, "tint_bottom": { "$ref": "#/$defs/color" },
-                "particles": { "$ref": "#/$defs/strings" }, "model_vfx": { "type": "string" },
+                "particles": { "$ref": "#/$defs/particles" }, "model_vfx": { "type": "string" },
                 "screen_effect": { "type": "string" }, "animation": { "type": "string", "description": "Looping, where the game supports it. FlyIdle on Hytale is the floating pose." },
                 "see_through": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "multipleOf": 0.001,
                                  "description": "How see-through the bearer is, 0.6 = 60%. The adapter makes the model VFX, so it doesn't go with model_vfx." }
@@ -187,7 +208,7 @@
     },
     "oneShot": {
       "type": "object", "additionalProperties": false,
-      "properties": { "animation": { "type": "string" }, "sound": { "type": "string" }, "particles": { "$ref": "#/$defs/strings" } }
+      "properties": { "animation": { "type": "string" }, "sound": { "type": "string" }, "particles": { "$ref": "#/$defs/particles" } }
     }
   }
 }

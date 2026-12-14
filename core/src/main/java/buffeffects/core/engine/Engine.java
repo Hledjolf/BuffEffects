@@ -970,6 +970,53 @@ public final class Engine {
         return false;
     }
 
+    /** Whether anything on this target leeches: lets the adapter skip the work for every other hit. */
+    public synchronized boolean leeches(String target) {
+        for (Application a : byTarget.getOrDefault(target, List.of())) {
+            if (!a.shown || a.categoryDormant) continue;
+            EffectDef d = defOf(a.effect);
+            if (d != null && d.partsOn(port.game()).stream().anyMatch(p -> p.type().equals("leech"))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The {@code leech} part (effects.md 1.3 section 6): {@code attacker}'s attack took {@code lost} from another
+     * entity, after resistances and capped at what it had left. Returns what each stat restores (neutral or
+     * {@code <game>:} names), empty for nothing.
+     *
+     * <p>{@code kind} is {@code melee} or {@code ranged}: a part with {@code from} set to the other gives nothing.
+     * Each part gives {@code percent} (scaled by its application's strength) of {@code lost}, at most its
+     * {@code max_per_hit}; they add up per stat to the server's leech cap. An application held back by its stacking
+     * category, or not yet on its bearer, gives none. The adapter calls this only for attacks, never for an effect's
+     * own damage.
+     */
+    public synchronized Map<String, Double> leech(String attacker, String kind, double lost) {
+        Map<String, Double> out = new LinkedHashMap<>();
+        if (!(lost > 0)) return out;
+        for (Application a : byTarget.getOrDefault(attacker, List.of())) {
+            if (!a.shown || a.categoryDormant) continue;
+            EffectDef d = defOf(a.effect);
+            if (d == null) continue;
+            for (Part raw : d.partsOn(port.game())) {
+                if (!raw.type().equals("leech")) continue;
+                String from = raw.str("from");
+                if (from != null && !from.equals("any") && !from.equals(kind)) continue;
+                Part p = raw.scaled(a.strength);
+                double amount = lost * p.num("percent", 0) / 100.0;
+                double max = p.num("max_per_hit", Double.POSITIVE_INFINITY);
+                out.merge(p.str("stat") == null ? "health" : p.str("stat"), Math.min(amount, max), Double::sum);
+            }
+        }
+        double cap = lost * settings.leechCap / 100.0;
+        Map<String, Double> capped = new LinkedHashMap<>();
+        for (Map.Entry<String, Double> e : out.entrySet()) {
+            double v = Math.min(e.getValue(), cap);
+            if (v > 0) capped.put(e.getKey(), v);
+        }
+        return capped;
+    }
+
     /**
      * The target took damage: effects with {@code "ends_on": ["damaged"]} end (reason {@code ends_on}), and
      * {@code regen} parts with {@code breaks_on_hit} stop. An effect that's only such regeneration ends

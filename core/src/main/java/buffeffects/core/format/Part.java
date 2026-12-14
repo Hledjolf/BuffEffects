@@ -14,7 +14,7 @@ import java.util.Map;
 public record Part(String type, boolean required, Map<String, Object> fields) {
     /** Part types whose numeric amounts a caller's strength scales (effects.md section 10). */
     public static final List<String> SCALED_TYPES =
-            List.of("stat", "instant", "regen", "damage_over_time", "resist", "outgoing", "hit");
+            List.of("stat", "instant", "regen", "damage_over_time", "resist", "outgoing", "hit", "leech");
 
     public Part {
         fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
@@ -48,10 +48,10 @@ public record Part(String type, boolean required, Map<String, Object> fields) {
         return out;
     }
 
-    /** The field a caller's strength scales: {@code amount}, or {@code multiplier} for {@code outgoing}. */
+    /** The field a caller's strength scales: {@code amount}, {@code multiplier} for {@code outgoing}, {@code percent} for {@code leech}. */
     public String scaledField() {
         if (!SCALED_TYPES.contains(type)) return null;
-        return type.equals("outgoing") ? "multiplier" : "amount";
+        return type.equals("outgoing") ? "multiplier" : type.equals("leech") ? "percent" : "amount";
     }
 
     /**

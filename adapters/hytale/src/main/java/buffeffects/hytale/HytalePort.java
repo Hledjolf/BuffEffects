@@ -354,11 +354,16 @@ final class HytalePort implements GamePort {
         }
         Damage.Source src = Damage.NULL_SOURCE;
         Ref<EntityStore> actor = actorRef(w, actorId);
-        if (actor != null) src = new Damage.EntitySource(actor);
+        if (actor != null) src = new Systems.EffectHit(actor); // an effect's own damage: leech doesn't count it
         Damage d = new Damage(src, cause, (float) h.num("amount", 0));
         DamageSystems.executeDamage(ref, store, d);
         if (TRACE) log.accept("hit " + h.num("amount", 0) + " " + cause.getId() + " from " + (actor == null ? "nothing" : actorId)
                 + ": dealt " + d.getAmount() + (d.isCancelled() ? " (cancelled)" : ""));
+    }
+
+    /** A line in the server log, for {@code -Dbuffeffects.trace=true} runs. */
+    void trace(String line) {
+        log.accept(line);
     }
 
     /** {@code -Dbuffeffects.trace=true}: log what the game did with each part (test runs only). */

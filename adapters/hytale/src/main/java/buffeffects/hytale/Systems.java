@@ -15,8 +15,18 @@ import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.component.dependency.Dependency;
+import com.hypixel.hytale.component.dependency.Order;
+import com.hypixel.hytale.component.dependency.SystemDependency;
+import com.hypixel.hytale.component.dependency.SystemGroupDependency;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
+import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
+import com.hypixel.hytale.server.core.modules.entitystats.asset.EntityStatType;
+import java.util.Map;
+import java.util.Set;
 
-/** The game events the engine needs: a hit (for {@code breaks_on_hit}) and a death (for {@code on_death}). */
+/** The game events the engine needs: a hit (for {@code breaks_on_hit}), an attack's damage (for {@code leech}) and a death (for {@code on_death}). */
 final class Systems {
     private Systems() {
     }
@@ -53,6 +63,84 @@ final class Systems {
             if (u == null) return;
             String id = u.getUuid().toString();
             if (port.targets.containsKey(id)) engine.onDamaged(id);
+        }
+    }
+
+    /** The source of a {@code hit} part's damage: an effect's own damage, which leech doesn't count (effects.md 1.3). */
+    static final class EffectHit extends Damage.EntitySource {
+        EffectHit(Ref<EntityStore> actor) {
+            super(actor);
+        }
+    }
+
+    /**
+     * What a hit takes from its target, for leech: the amount as the game will apply it (rounded, after armour and
+     * resistances), capped at the health the target has left, so overkill counts for nothing.
+     */
+    static float leechable(float amount, float health, float min) {
+        return Math.max(0f, Math.min((float) Math.round(amount), health - min));
+    }
+
+    /**
+     * Whether a hit's source is a bearer's attack, for leech: {@code melee}, {@code ranged} (a shot or a throw), or
+     * null for anything else: damage over time, an effect's own hit, the world.
+     */
+    static String attackKind(Damage.Source src) {
+        if (!(src instanceof Damage.EntitySource) || src instanceof Damage.EntityEffectSource || src instanceof EffectHit) return null;
+        return src instanceof Damage.ProjectileSource ? "ranged" : "melee";
+    }
+
+    /**
+     * The {@code leech} part (effects.md 1.3 section 6). Runs after the damage filters and just before the game's
+     * ApplyDamage, so the amount is final (armour, resistances, a block, PvP off and invulnerability have all had
+     * their say) and the target's health is still what it was before the hit. The heal is queued, so the attacker's
+     * stats change after this system, not during it.
+     */
+    static final class Leech extends DamageEventSystem {
+        private final Engine engine;
+        private final HytalePort port;
+
+        Leech(Engine engine, HytalePort port) {
+            this.engine = engine;
+            this.port = port;
+        }
+
+        @Override
+        public Set<Dependency<EntityStore>> getDependencies() {
+            return Set.of(new SystemGroupDependency<>(Order.AFTER, DamageModule.get().getFilterDamageGroup()),
+                    new SystemDependency<>(Order.BEFORE, DamageSystems.ApplyDamage.class));
+        }
+
+        @Override
+        public Query<EntityStore> getQuery() {
+            return EntityStatMap.getComponentType();
+        }
+
+        @Override
+        public void handle(int index, ArchetypeChunk<EntityStore> chunk, Store<EntityStore> store, CommandBuffer<EntityStore> buffer, Damage damage) {
+            if (damage.isCancelled() || damage.getAmount() <= 0) return;
+            String kind = attackKind(damage.getSource());
+            if (kind == null) return;
+            Ref<EntityStore> attacker = ((Damage.EntitySource) damage.getSource()).getRef();
+            if (attacker == null || !attacker.isValid() || attacker.equals(chunk.getReferenceTo(index))) return;
+            String id = uuidOf(store, attacker);
+            if (id == null || !port.targets.containsKey(id) || !engine.leeches(id)) return;
+            if (chunk.getArchetype().contains(DeathComponent.getComponentType())) return;
+            EntityStatValue h = chunk.getComponent(index, EntityStatMap.getComponentType()).get(DefaultEntityStatTypes.getHealth());
+            if (h == null) return;
+            float lost = leechable(damage.getAmount(), h.get(), h.getMin());
+            Map<String, Double> heal = engine.leech(id, kind, lost);
+            if (heal.isEmpty()) return;
+            buffer.run(s -> {
+                if (!attacker.isValid()) return;
+                EntityStatMap stats = s.getComponent(attacker, EntityStatMap.getComponentType());
+                if (stats == null) return;
+                for (Map.Entry<String, Double> e : heal.entrySet()) {
+                    int idx = EntityStatType.getAssetMap().getIndex(Assets.stat(e.getKey()));
+                    if (idx >= 0 && stats.get(idx) != null) stats.addStatValue(idx, e.getValue().floatValue());
+                }
+                if (HytalePort.TRACE) port.trace("leech " + kind + " " + lost + " from a hit: " + heal + " to " + id);
+            });
         }
     }
 

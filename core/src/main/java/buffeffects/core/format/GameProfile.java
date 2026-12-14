@@ -64,6 +64,15 @@ public interface GameProfile {
         return null;
     }
 
+    /**
+     * The bones of this game's player model that a placed particle may name ({@code look} particles' {@code bone},
+     * effects.md 1.3 section 7), or empty if unknown. The editor warns on another name; loading doesn't, since
+     * models vary by bearer.
+     */
+    default Set<String> playerBones() {
+        return Set.of();
+    }
+
     /** A profile that knows nothing and checks nothing: for structural validation only (the schema tests). */
     static GameProfile none() {
         return new GameProfile() {

@@ -74,8 +74,11 @@ public final class WindowModel {
     /** How a field is edited and stored. */
     enum Kind { TEXT, NUMBER, BOOL, CHOICE, LIST, JSON }
 
-    /** What a field writes to, besides a path in the draft. */
-    enum Special { NONE, MOD, DURATION_KIND, TEST }
+    /**
+     * What a field writes to, besides a path in the draft. {@code PARTICLES} and {@code PLACED} share one {@code particles} list: the
+     * first edits its particle ids, the second its placed entries as JSON (effects.md 1.3), and each keeps the other's.
+     */
+    enum Special { NONE, MOD, DURATION_KIND, TEST, PARTICLES, PLACED }
 
     /**
      * One field on the right: where it's stored ({@code path} into the draft, or a key of the Test tab),
@@ -124,6 +127,7 @@ public final class WindowModel {
             new String[] {"Stats and healing", "stat"}, new String[] {"Stats and healing", "instant"},
             new String[] {"Stats and healing", "regen"}, new String[] {"Damage", "damage_over_time"},
             new String[] {"Damage", "resist"}, new String[] {"Damage", "outgoing"}, new String[] {"Damage", "hit"},
+            new String[] {"Combat", "leech"},
             new String[] {"Movement and actions", "speed"}, new String[] {"Movement and actions", "knockback"},
             new String[] {"Movement and actions", "lock_movement"}, new String[] {"Movement and actions", "disable_actions"},
             new String[] {"Flags", "invulnerable"}, new String[] {"Flags", "intangible"}, new String[] {"Look", "light"},
@@ -615,12 +619,17 @@ public final class WindowModel {
         field(v, Field.of("Tint, top", Kind.TEXT, "bindings", g, "look", "while_active", "tint_top").hint("#RRGGBB; pale tints don't show"), problems);
         field(v, Field.of("Tint, bottom", Kind.TEXT, "bindings", g, "look", "while_active", "tint_bottom").hint("#RRGGBB"), problems);
         field(v, Field.of("See-through", Kind.NUMBER, "bindings", g, "look", "while_active", "see_through").hint("0 to 1: 0.9 is 90% see-through"), problems);
-        field(v, Field.of("Particles", Kind.LIST, "bindings", g, "look", "while_active", "particles").pick(GameProfile.Kind.PARTICLE), problems);
+        field(v, Field.of("Particles", Kind.LIST, "bindings", g, "look", "while_active", "particles").pick(GameProfile.Kind.PARTICLE)
+                .special(Special.PARTICLES), problems);
+        field(v, Field.of("Particles placed", Kind.JSON, "bindings", g, "look", "while_active", "particles").special(Special.PLACED)
+                .hint("JSON: [{\"id\": \"FireSword\", \"on\": \"main_hand\", \"bone\": \"Handle\", \"offset\": [1, 0, 0]}]; on: body, main_hand or off_hand"), problems);
+        for (String w : boneWarnings(get(draft.effect, List.of("bindings", g, "look", "while_active", "particles")))) note(v, w);
         field(v, Field.of("Model VFX", Kind.TEXT, "bindings", g, "look", "while_active", "model_vfx").pick(GameProfile.Kind.MODEL_VFX), problems);
         field(v, Field.of("Screen effect", Kind.TEXT, "bindings", g, "look", "while_active", "screen_effect").hint("A texture path, such as ScreenEffects/Fire.png"), problems);
         field(v, Field.of("Pose", Kind.TEXT, "bindings", g, "look", "while_active", "animation").hint("A looping animation, such as FlyIdle"), problems);
         field(v, Field.of("Sound on apply", Kind.TEXT, "bindings", g, "look", "on_apply", "sound").pick(GameProfile.Kind.SOUND), problems);
-        field(v, Field.of("Particles on apply", Kind.LIST, "bindings", g, "look", "on_apply", "particles").pick(GameProfile.Kind.PARTICLE), problems);
+        field(v, Field.of("Particles on apply", Kind.LIST, "bindings", g, "look", "on_apply", "particles").pick(GameProfile.Kind.PARTICLE)
+                .special(Special.PARTICLES), problems);
         field(v, Field.of("Sound on removal", Kind.TEXT, "bindings", g, "look", "on_remove", "sound").pick(GameProfile.Kind.SOUND), problems);
         field(v, Field.of("Shape", Kind.TEXT, "bindings", g, "shape").pick(GameProfile.Kind.MODEL).hint("A model the bearer becomes"), problems);
         field(v, Field.of("Game effects", Kind.LIST, "bindings", g, "native").pick(GameProfile.Kind.EFFECT).hint("The game's own effects applied with it"), problems);
@@ -719,6 +728,13 @@ public final class WindowModel {
             case "hit" -> {
                 f.add(p(index, "Cause", Kind.CHOICE, "cause").choices(causes));
                 f.add(p(index, "Damage", Kind.NUMBER, "amount").hint("Once, when applied, through resistances"));
+            }
+            case "leech" -> {
+                f.add(p(index, "Percent", Kind.NUMBER, "percent").hint("Of the damage the bearer's attacks do, 1 to 100; all leech adds up to the server's cap (50 by default)"));
+                f.add(p(index, "Restores", Kind.CHOICE, "stat").choices(stats).hint("Empty: health"));
+                f.add(p(index, "From", Kind.CHOICE, "from").choices(List.of(new Entry("any attack", "any"), new Entry("melee only", "melee"),
+                        new Entry("shots and throws only", "ranged"))).hint("Empty: any attack. An effect's own damage never counts"));
+                f.add(p(index, "Most per hit", Kind.NUMBER, "max_per_hit").hint("Empty: no limit"));
             }
             case "speed", "knockback" -> f.add(p(index, "Multiplier", Kind.NUMBER, "multiplier"));
             case "lock_movement" -> {
@@ -832,6 +848,12 @@ public final class WindowModel {
             }
             case TEST:
                 return test.get(String.valueOf(f.path().get(0)));
+            case PARTICLES:
+            case PLACED: {
+                List<Object> mine = new ArrayList<>();
+                if (get(draft.effect, f.path()) instanceof List<?> l) for (Object o : l) if ((o instanceof Map) == (f.special() == Special.PLACED)) mine.add(o);
+                return mine.isEmpty() ? null : mine;
+            }
             default:
                 Object v = get(draft.effect, f.path());
                 if (v == null && f.path().size() == 1) return SHOWN_DEFAULTS.get(String.valueOf(f.path().get(0)));
@@ -920,9 +942,42 @@ public final class WindowModel {
                 if (value == null) test.remove(String.valueOf(f.path().get(0)));
                 else test.put(String.valueOf(f.path().get(0)), value);
                 return;
+            case PARTICLES:
+            case PLACED: {
+                boolean placed = f.special() == Special.PLACED;
+                if (placed && value instanceof String) {
+                    status = f.label() + ": that isn't JSON; it's a list of objects, as the hint shows.";
+                    return;
+                }
+                List<Object> mine = value instanceof List<?> l ? new ArrayList<>(l) : value == null ? new ArrayList<>() : new ArrayList<>(List.of(value));
+                List<Object> theirs = new ArrayList<>();
+                if (get(draft.effect, f.path()) instanceof List<?> l) for (Object o : l) if ((o instanceof Map) != placed) theirs.add(o);
+                List<Object> all = new ArrayList<>(placed ? theirs : mine);
+                all.addAll(placed ? mine : theirs);
+                put(draft.effect, f.path(), all.isEmpty() ? null : all, profile.name());
+                return;
+            }
             default:
                 put(draft.effect, f.path(), value, profile.name());
         }
+    }
+
+    /**
+     * A warning for each placed particle on the bearer's body whose bone the game's player model doesn't have
+     * (effects.md 1.3 section 7): the game then puts it at the model's origin. Bones on an item aren't checked.
+     */
+    List<String> boneWarnings(Object particles) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> bones = profile.playerBones();
+        if (bones.isEmpty() || !(particles instanceof List<?> l)) return out;
+        for (Object o : l) {
+            if (!(o instanceof Map<?, ?> m) || !(m.get("bone") instanceof String b) || (m.get("on") != null && !"body".equals(m.get("on")))) continue;
+            if (!bones.contains(b)) {
+                out.add("Warning: the player model has no bone \"" + b + "\" (" + m.get("id") + " would show at the feet). Some: "
+                        + String.join(", ", bones.stream().filter(x -> x.endsWith("Hand") || x.equals("Head") || x.equals("Chest")).sorted().toList()) + ".");
+            }
+        }
+        return out;
     }
 
     // ---- Active
@@ -1226,6 +1281,7 @@ public final class WindowModel {
                 p.put("cause", "fire");
                 p.put("amount", 10L);
             }
+            case "leech" -> p.put("percent", 10L);
             case "speed", "knockback" -> p.put("multiplier", Dec.parse("1.2"));
             case "lock_movement" -> p.put("jump", true);
             case "disable_actions" -> p.put("actions", new ArrayList<>(List.of("attack")));
